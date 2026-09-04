@@ -1,0 +1,13 @@
+
+
+export const MAX_SIZE = 5 * 1024 * 1024;
+
+export const ALLOWED_TYPES = [
+    "image/jpeg",
+    "image/png",
+    "image/webp"
+];
+
+export const IMAGE_WIDTH = 1200
+
+export const QUALITY = 80
