@@ -10,20 +10,20 @@ import {
 	Input,
 	FormField,
 	FormMessage,
-} from "@/app/components/ui"
+} from "@/components/ui"
 
 import { UserRegister } from "../../actions/register"
 
 
 
 const initialState = {
-	success:false,
-	error:""
+	success: false,
+	error: ""
 }
 
 
 
-export default function RegisterForm(){
+export default function RegisterForm() {
 
 	const [
 		state,
@@ -35,7 +35,7 @@ export default function RegisterForm(){
 	)
 
 
-	return(
+	return (
 		<AuthCard
 			title="ساخت حساب"
 			description="برای خرید سریع‌تر حساب بسازید"
@@ -106,7 +106,7 @@ export default function RegisterForm(){
 					loading={isPending}
 					className="w-full"
 				>
-					{!isPending &&"ثبت نام"}
+					{!isPending && "ثبت نام"}
 				</Button>
 
 

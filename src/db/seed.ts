@@ -96,19 +96,103 @@ async function seed() {
 
   const allAddresses = await db.select().from(addresses)
 
-  /* ================= CATEGORIES ================= */
-  await db.insert(categories).values([
-    { name: "الکترونیک" },
-    { name: "موبایل" },
-    { name: "لپ‌تاپ" },
-    { name: "پوشاک" },
-    { name: "کتاب" },
-    { name: "گیمینگ" },
-    { name: "خانه" },
-  ])
+ /* ================= CATEGORIES ================= */
+/* ================= CATEGORIES ================= */
 
-  const allCategories = await db.select().from(categories)
+const categorySeed = [
+	{
+		name: "الکترونیک",
+		slug: "electronics",
+		image: "/images/categories/electronics.jpg",
+		description: "محصولات الکترونیکی و دیجیتال",
+		sortOrder: 1,
+		isActive: true,
+		seoTitle: "خرید محصولات الکترونیکی",
+		seoDescription:
+			"خرید انواع محصولات الکترونیکی با بهترین قیمت",
+	},
 
+	{
+		name: "موبایل",
+		slug: "mobile",
+		image: "/images/categories/mobile.jpg",
+		description: "انواع گوشی موبایل و لوازم جانبی",
+		sortOrder: 2,
+		isActive: true,
+		seoTitle: "خرید موبایل",
+		seoDescription:
+			"خرید انواع گوشی موبایل و تجهیزات مرتبط",
+	},
+
+	{
+		name: "لپ‌تاپ",
+		slug: "laptops",
+		image: "/images/categories/laptops.jpg",
+		description: "انواع لپ‌تاپ و کامپیوتر قابل حمل",
+		sortOrder: 3,
+		isActive: true,
+		seoTitle: "خرید لپ‌تاپ",
+		seoDescription:
+			"خرید انواع لپ‌تاپ برای کار، تحصیل و گیمینگ",
+	},
+
+	{
+		name: "پوشاک",
+		slug: "clothing",
+		image: "/images/categories/clothing.jpg",
+		description: "انواع پوشاک و لباس",
+		sortOrder: 4,
+		isActive: true,
+		seoTitle: "خرید پوشاک",
+		seoDescription:
+			"انواع لباس و پوشاک با کیفیت",
+	},
+
+	{
+		name: "کتاب",
+		slug: "books",
+		image: "/images/categories/books.jpg",
+		description: "کتاب‌های آموزشی، تخصصی و عمومی",
+		sortOrder: 5,
+		isActive: true,
+		seoTitle: "خرید کتاب",
+		seoDescription:
+			"خرید انواع کتاب‌های آموزشی و عمومی",
+	},
+
+	{
+		name: "گیمینگ",
+		slug: "gaming",
+		image: "/images/categories/gaming.jpg",
+		description: "محصولات و تجهیزات گیمینگ",
+		sortOrder: 6,
+		isActive: true,
+		seoTitle: "خرید تجهیزات گیمینگ",
+		seoDescription:
+			"خرید تجهیزات و لوازم گیمینگ",
+	},
+
+	{
+		name: "خانه",
+		slug: "home",
+		image: "/images/categories/home.jpg",
+		description: "محصولات کاربردی خانه",
+		sortOrder: 7,
+		isActive: true,
+		seoTitle: "خرید لوازم خانه",
+		seoDescription:
+			"خرید انواع محصولات و لوازم کاربردی خانه",
+	},
+]
+
+await db
+	.insert(categories)
+	.values(categorySeed)
+
+const allCategories = await db
+	.select()
+	.from(categories)
+  
   /* ================= PRODUCTS ================= */
   await db.insert(products).values(
   Array.from({ length: 200 }).map(() => {

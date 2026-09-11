@@ -1,5 +1,5 @@
 import UserProfile from "@/app/feature/auth/components/UserProfile";
-import { Card } from "../../components/ui";
+import { Card } from "../../../components/ui";
 import LogoutButton from "@/app/feature/auth/components/LogoutButton";
 
 

@@ -8,7 +8,7 @@ import {
 	CardHeader,
 	CardContent,
 	Badge
-} from "@/app/components/ui"
+} from "@/components/ui"
 
 
 import UserAvatar from "./UserAvatar"
@@ -16,14 +16,14 @@ import UserAvatar from "./UserAvatar"
 
 
 
-export default async function UserProfile(){
+export default async function UserProfile() {
 
 	const user =
 		await requireUser()
 
 
 
-	return(
+	return (
 		<Card className="max-w-xl">
 
 			<CardHeader>

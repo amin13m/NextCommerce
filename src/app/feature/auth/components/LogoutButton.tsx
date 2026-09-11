@@ -3,7 +3,7 @@
 
 import {
     Button
-} from "@/app/components/ui"
+} from "@/components/ui"
 
 
 import {

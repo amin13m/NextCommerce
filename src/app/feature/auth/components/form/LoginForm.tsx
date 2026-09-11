@@ -11,19 +11,19 @@ import {
 	FormField,
 	Badge,
 	FormMessage,
-} from "@/app/components/ui"
+} from "@/components/ui"
 
 import { UserLogin } from "../../actions/login"
 
 
 
 const initialState = {
-	error:""
+	error: ""
 }
 
 
 
-export default function LoginForm(){
+export default function LoginForm() {
 
 	const [
 		state,
@@ -36,7 +36,7 @@ export default function LoginForm(){
 
 
 
-	return(
+	return (
 		<AuthCard
 			title="ورود"
 			description="وارد حساب کاربری خود شوید"
@@ -92,7 +92,7 @@ export default function LoginForm(){
 					loading={isPending}
 					className="w-full"
 				>
-					{!isPending &&"ورود"}
+					{!isPending && "ورود"}
 				</Button>
 
 

@@ -2,7 +2,7 @@ import {
   Card,
   CardHeader,
   CardContent,
-} from "@/app/components/ui"
+} from "@/components/ui"
 
 import { ReactNode } from "react"
 

@@ -1,30 +1,83 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* Hide scrollbar while keeping scrolling functional */
+.scrollbar-hidden {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+.scrollbar-hidden::-webkit-scrollbar {
+  display: none;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root{
+	--background:#ffffff;
+	--foreground:#111827;
+
+	--card:#ffffff;
+	--card-foreground:#111827;
+
+	--border:#e5e7eb;
+
+	--primary:#2563eb;
+	--primary-foreground:#ffffff;
+
+	--secondary:#f3f4f6;
+	--secondary-foreground:#111827;
+
+	--muted:#f9fafb;
+	--muted-foreground:#6b7280;
+
+	--destructive:#dc2626;
+	--destructive-foreground:#ffffff;
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+.dark{
+	--background:#0f172a;
+	--foreground:#f8fafc;
+
+	--card:#111827;
+	--card-foreground:#f8fafc;
+
+	--border:#374151;
+
+	--primary:#3b82f6;
+	--primary-foreground:#ffffff;
+
+	--secondary:#1f2937;
+	--secondary-foreground:#f8fafc;
+
+	--muted:#111827;
+	--muted-foreground:#9ca3af;
+
+	--destructive:#ef4444;
+	--destructive-foreground:#ffffff;
 }
 
-input{
-  background-color: #373737;
+@theme inline{
+	--color-background:var(--background);
+	--color-foreground:var(--foreground);
+	--color-card:var(--card);
+	--color-card-foreground:var(--card-foreground);
+	--color-border:var(--border);
+	--color-primary:var(--primary);
+	--color-primary-foreground:var(--primary-foreground);
+	--color-secondary:var(--secondary);
+	--color-secondary-foreground:var(--secondary-foreground);
+	--color-muted:var(--muted);
+	--color-muted-foreground:var(--muted-foreground);
+	--color-destructive:var(--destructive);
+	--color-destructive-foreground:var(--destructive-foreground);
+}
+
+body{
+	background:var(--background);
+	color:var(--foreground);
+}
+
+
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Vazirmatn", sans-serif;
 }
