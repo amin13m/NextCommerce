@@ -1,0 +1,470 @@
+import { db } from "@/db"
+
+import {
+	categories,
+	productCategories,
+	products,
+} from "@/db/schema"
+
+import {
+	and,
+	asc,
+	desc,
+	eq,
+	isNotNull,
+	isNull,
+	sql,
+} from "drizzle-orm"
+
+import type { NewCategory } from "./types"
+
+
+
+/* ==========================================================================
+   CREATE
+   ========================================================================== */
+
+export async function createCategoryRepository(
+	data: NewCategory
+) {
+	const [category] = await db
+		.insert(categories)
+		.values(data)
+		.returning()
+
+	return category
+}
+
+
+
+/* ==========================================================================
+   GET BY ID
+   ========================================================================== */
+
+export async function getCategoryByIdRepository(
+	id: number
+) {
+	return db.query.categories.findFirst({
+		where: and(
+			eq(categories.id, id),
+			isNull(categories.deletedAt)
+		),
+	})
+}
+
+
+
+/* ==========================================================================
+   GET BY NAME
+   ========================================================================== */
+
+export async function getCategoryByNameRepository(
+	name: string
+) {
+	return db.query.categories.findFirst({
+		where: and(
+			eq(categories.name, name),
+			isNull(categories.deletedAt)
+		),
+	})
+}
+
+
+
+/* ==========================================================================
+   GET BY SLUG
+   ========================================================================== */
+
+export async function getCategoryBySlugRepository(
+	slug: string
+) {
+	return db.query.categories.findFirst({
+		where: and(
+			eq(categories.slug, slug),
+			isNull(categories.deletedAt)
+		),
+	})
+}
+
+
+
+/* ==========================================================================
+   GET ALL
+   ========================================================================== */
+
+export async function getCategoriesRepository() {
+	return db.query.categories.findMany({
+		where: and(
+			eq(categories.isActive, true),
+			isNull(categories.deletedAt)
+		),
+
+		orderBy: [
+			asc(categories.sortOrder),
+			asc(categories.name),
+		],
+	})
+}
+
+
+
+/* ==========================================================================
+   GET WITH PRODUCTS
+   ========================================================================== */
+
+export async function getCategoryWithProductsRepository(
+  id: number,
+  limit = 20,
+  offset = 0
+) {
+  const category = await db.query.categories.findFirst({
+    where: and(
+      eq(categories.id, id),
+      isNull(categories.deletedAt)
+    ),
+  })
+
+  if (!category) {
+    return undefined
+  }
+
+  const resproductCategories =
+    await db.query.productCategories.findMany({
+      where: eq(productCategories.categoryId, id),
+
+      limit,
+      offset,
+
+      with: {
+        product: {
+          with: {
+            productMedia: {
+              with: {
+                media: true,
+              },
+              orderBy: (productMedia, { asc }) => [
+                asc(productMedia.sortOrder),
+              ],
+            },
+          },
+        },
+      },
+    })
+
+  return {
+    ...category,
+    resproductCategories,
+  }
+}
+
+
+
+/* ==========================================================================
+   GET CATEGORY PRODUCTS
+   ========================================================================== */
+
+export async function getCategoryProductsRepository(
+	categoryId: number,
+	limit = 20,
+	offset = 0
+) {
+	return db.query.productCategories.findMany({
+		where: eq(
+			productCategories.categoryId,
+			categoryId
+		),
+
+		limit,
+		offset,
+
+		with: {
+			product: {
+				with: {
+					productMedia: {
+						with: {
+							media: true,
+						},
+
+						orderBy: (
+							productMedia,
+							{ asc }
+						) => [
+							asc(
+								productMedia.sortOrder
+							),
+						],
+					},
+				},
+			},
+		},
+	})
+}
+
+
+
+/* ==========================================================================
+   GET ACTIVE CATEGORY PRODUCTS
+   ========================================================================== */
+
+export async function getActiveCategoryProductsRepository(
+	categoryId: number,
+	limit = 20,
+	offset = 0
+) {
+	const result =
+		await getCategoryProductsRepository(
+			categoryId,
+			limit,
+			offset
+		)
+
+	return result.filter(
+		(item) =>
+			item.product.status === "active" &&
+			item.product.deletedAt === null
+	)
+}
+
+
+
+/* ==========================================================================
+   PRODUCT COUNT
+   ========================================================================== */
+
+export async function getCategoryProductCountRepository(
+	categoryId: number
+) {
+	const result =
+		await db.query.productCategories.findMany({
+			where: eq(
+				productCategories.categoryId,
+				categoryId
+			),
+
+			with: {
+				product: true,
+			},
+		})
+
+	return result.filter(
+		(item) =>
+			item.product.status === "active" &&
+			item.product.deletedAt === null
+	).length
+}
+
+
+
+/* ==========================================================================
+   UPDATE
+   ========================================================================== */
+
+export async function updateCategoryRepository(
+	id: number,
+	data: Partial<NewCategory>
+) {
+	const [category] = await db
+		.update(categories)
+		.set({
+			...data,
+			updatedAt: new Date(),
+		})
+		.where(eq(categories.id, id))
+		.returning()
+
+	return category
+}
+
+
+
+/* ==========================================================================
+   SOFT DELETE
+   ========================================================================== */
+
+export async function deleteCategoryRepository(
+	id: number
+) {
+	const [category] = await db
+		.update(categories)
+		.set({
+			isActive: false,
+			deletedAt: new Date(),
+			updatedAt: new Date(),
+		})
+		.where(eq(categories.id, id))
+		.returning()
+
+	return category
+}
+
+
+
+/* ==========================================================================
+   RESTORE
+   ========================================================================== */
+
+export async function restoreCategoryRepository(
+	id: number
+) {
+	const [category] = await db
+		.update(categories)
+		.set({
+			isActive: true,
+			deletedAt: null,
+			updatedAt: new Date(),
+		})
+		.where(eq(categories.id, id))
+		.returning()
+
+	return category
+}
+
+
+
+/* ==========================================================================
+   EXISTS
+   ========================================================================== */
+
+export async function categoryExistsRepository(
+	id: number
+) {
+	const category =
+		await db.query.categories.findFirst({
+			where: and(
+				eq(categories.id, id),
+				isNull(categories.deletedAt)
+			),
+
+			columns: {
+				id: true,
+			},
+		})
+
+	return Boolean(category)
+}
+
+
+
+/* ==========================================================================
+   NAME EXISTS
+   ========================================================================== */
+
+export async function categoryNameExistsRepository(
+	name: string,
+	excludeId?: number
+) {
+	const category =
+		await db.query.categories.findFirst({
+			where: and(
+				eq(categories.name, name),
+				isNull(categories.deletedAt)
+			),
+
+			columns: {
+				id: true,
+			},
+		})
+
+	if (!category) {
+		return false
+	}
+
+	return excludeId
+		? category.id !== excludeId
+		: true
+}
+
+
+
+/* ==========================================================================
+   SLUG EXISTS
+   ========================================================================== */
+
+export async function categorySlugExistsRepository(
+	slug: string,
+	excludeId?: number
+) {
+	const category =
+		await db.query.categories.findFirst({
+			where: and(
+				eq(categories.slug, slug),
+				isNull(categories.deletedAt)
+			),
+
+			columns: {
+				id: true,
+			},
+		})
+
+	if (!category) {
+		return false
+	}
+
+	return excludeId
+		? category.id !== excludeId
+		: true
+}
+
+
+
+
+
+
+
+
+
+
+
+
+export async function getPopularCategoriesRepository(
+	limit = 100
+) {
+	return db
+		.select({
+			name: categories.name,
+			slug: categories.slug,
+			productCount: sql<number>`
+				count(distinct ${products.id})
+			`,
+		})
+		.from(categories)
+		.leftJoin(
+			productCategories,
+			sql`
+				${productCategories.categoryId}
+				=
+				${categories.id}
+			`
+		)
+		.leftJoin(
+			products,
+			and(
+				eq(products.status, "active"),
+				isNull(products.deletedAt),
+				isNotNull(products.brand),
+				sql`${products.brand} <> ''`
+			)
+		)
+		.where(
+			and(
+				eq(products.status, "active"),
+				isNull(products.deletedAt),
+				isNotNull(products.brand),
+				sql`${products.brand} <> ''`
+			)
+		)
+		.groupBy(
+			categories.id,
+			categories.name,
+			categories.slug
+		)
+		.orderBy(
+			desc(
+				sql`
+					count(distinct ${products.id})
+				`
+			),
+			categories.name
+		)
+		.limit(limit)
+}
