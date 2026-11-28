@@ -20,7 +20,7 @@ export default async function Navbar() {
         <div className="flex h-16 items-center justify-between lg:h-18">
 
           {/* Left side */}
-          <div className="flex shrink-0 items-center gap-4 lg:gap-6">
+          <div className="flex shrink-0 items-center gap-2 lg:gap-6 pl-4 lg:p-0">
             <MobileMenu user={user} />
 
             <Link

@@ -1,103 +1,79 @@
-import { createUser, deleteUser, payUser, upDateUser } from "./feature/users/action";
-import { db } from "@/db";
-import { cartItems, media, orders, productCategories, products, users } from "@/db/schema";
-import { UserRegister } from "./feature/auth/actions/register";
-import { UserLogin } from "./feature/auth/actions/login";
-import { cookies } from "next/headers";
-import { findSessionWithUser } from "./feature/auth/repositoy";
-import UserInfo from "./feature/auth/components/userInfo";
+import { Footer } from "../components/layouts"
+import Container from "../components/layouts/Container"
 
+import HeroSection from "../components/home/HeroSection"
+import TrustSection from "../components/home/TrustSection"
+import CategorySection from "../components/home/CategorySection"
+import FeaturedProducts from "../components/home/FeaturedProducts"
+import PromoBanner from "../components/home/PromoBanner"
+import CategoryScrollNav from "../components/home/CategoryScrollNav"
 
-type SPT = {
-  error : string
-}
-interface Params{
-  searchParams : SPT
-}
+import { getFeaturedProducts } from "./feature/product/service"
+import { getCategoriesService } from "./feature/category/service"
+import { cn } from "@/lib/utils"
 
-export default async function Home({searchParams} : Params){
-  const UsersRes = await db.query.users.findMany( {
-//          where : (users , {eq})=>eq(users.role , "admin"),
-          with:{carts:true , orders:{ with:{items:{with:{product:{with:{productMedia:{with:{media:true}}}}}}} }}
-          } )
+export default async function Home() {
+  const [products, categories] = await Promise.all([
+    getFeaturedProducts(),
+    getCategoriesService(),
+  ])
 
-  const {error :lastError} = await searchParams;
-
-  const ordersRes = await db.select().from(orders);
-
-  const usersOrder = await db.query.users.findMany( {
-          where : (users , {eq})=>eq(users.role , "admin"),
-          with:{carts:true , orders:{ with:{items:{with:{product:{with:{productMedia:{with:{media:true}}}}}}} }}
-          } )
-
-  const sessionId = (await cookies()).get("session_id")
-  let sessionWithUser =undefined
-
-  if (sessionId) sessionWithUser = await findSessionWithUser( sessionId.value)
-  
-//      {console.log(sessionId)}
-  //      {sessionWithUser && console.log( sessionWithUser) as any}
   return (
-    <div className="">
-      <main className="flex flex-col items-center pt-3">
-  
+    <>
+      <main className="w-full min-w-0 max-w-full overflow-x-clip">
+        {/* Hero */}
+        <HeroSection />
 
-        {sessionWithUser&& <UserInfo ></UserInfo>}
+        {/* Trust */}
+        <TrustSection />
 
-       <form action={UserRegister as any} className="flex flex-col items-center w-sm">
-          <input name="name"  required/>
-          <input type="email" name="email" required/>
-          <input type="password" name="password" required/>
-          {lastError && <strong className="font-bold text-red-500 pl-auto pr-auto"> خطا!  : 
-            {lastError == "email-unique-error" && "ایمیل قبلا ثبت شده است" }
-            {lastError == "unknown-error" && "خطای ناشناخته"}
-            </strong>
-          }
-          <button type="submit">Submit</button>
-      </form><br />
+        {/* HOME CONTENT */}
+        <section className="w-full min-w-0 max-w-full overflow-x-clip py-6 sm:py-8 lg:py-10">
+          <Container>
+            {/* MOBILE CATEGORY NAV
+                فقط خود این بخش اسکرول افقی دارد */}
+            <CategoryScrollNav categories={categories} />
 
-      <form action={UserLogin as any} className="flex flex-col items-center w-sm">
-          <input type="email" name="email" required/>
-          <input type="password" name="password" required/>
-          {lastError && <strong className="font-bold text-red-500 pl-auto pr-auto"> خطا!  : 
-            {lastError == "email-unique-error" && "ایمیل قبلا ثبت شده است" }
-            {lastError == "unknown-error" && "خطای ناشناخته"}
-            </strong>
-          }
-          <button type="submit">Submit</button>
-      </form>
+            {/* SIDEBAR + MAIN CONTENT */ }
+            <div
+              className=" 
+                grid
+                w-full
+                min-w-0
+                max-w-full
+                items-start
+                gap-6
+                overflow-x-clip
+                lg:grid-cols-[250px_minmax(0,1fr)]
+                lg:gap-8
+                xl:grid-cols-[250px_minmax(0,2fr)]
+              "
+            >
+              {/* DESKTOP CATEGORY SIDEBAR */}
+              <div
+                className="
+                  min-w-0
+                  max-w-full
+                  lg:sticky
+                  lg:top-24
+                  lg:self-start
+                "
+              >
+                <CategorySection categories={categories} />
+              </div>
 
-      <br /><br />
+              {/* MAIN HOME CONTENT */}
+              <div className="min-w-0 max-w-full overflow-x-clip">
+                <FeaturedProducts products={products} />
 
-
-
-        <img src={usersOrder[3]?.orders[0]?.items[0]?.product?.productMedia[0]?.media?.url } alt="" className="h-7 w-7"/>
-      
-      {UsersRes.map((e,i)=>{return(
-        <div key={e.id}>
-          
-          {e.name} - {e.wallet}  <br />{e.email}
-
-          {i<3 && <img src={e.orders[0]?.items[0]?.product?.productMedia[0] ? e.orders[0]?.items[0]?.product?.productMedia[0]?.media?.url : undefined } className="h-7 w-7"  />}
-          {i==-1 && <p>{JSON.stringify(e.orders[0].items[0].product)}</p>}
-          <form action={upDateUser}>
-            <input type="number" name="wallet" />
-            <input className="hidden" name="id" defaultValue={e.id}/>
-            <button type="submit">uppdate</button>
-          </form>
-          <form action={deleteUser}>
-            <input className="hidden" name="id" defaultValue={e.id}/>
-            <button>delete</button>
-          </form>
-          <form action={payUser as any}>
-            <input type="number" name="amount" />
-            <input className="hidden" name="id" defaultValue={e.id}/>
-            <button>payUser</button>
-          </form><br />
-        </div>
-      )})}
-
+                <PromoBanner />
+              </div>
+            </div>
+          </Container>
+        </section>
       </main>
-    </div>
-  );
+
+      <Footer />
+    </>
+  )
 }
