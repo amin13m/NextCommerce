@@ -36,7 +36,8 @@ export async function register(input:unknown) {
 
     (await cookies()).set("session_id",sessionId as string,{
             httpOnly: true,
-            secure: true,
+            secure: false,
+            // in production set true    but in dev set false  so the http can send cookie
             sameSite: "lax",
             path: "/",
             maxAge: 60 * 60 * 24 * 7 // 7 days
@@ -72,7 +73,8 @@ export async function login(input:unknown) {
 
     (await cookies()).set("session_id",sessionId as string,{
             httpOnly: true,
-            secure: true,
+            secure: false,
+            // in production set true    but in dev set false  so the http can send cookie
             sameSite: "lax",
             path: "/",
             maxAge: 60 * 60 * 24 * 7 // 7 days

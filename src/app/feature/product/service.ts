@@ -29,6 +29,9 @@ import type {
 	ProductWithMedia,
 	ProductQuery,
 	ProductListResult,
+	ProductDetailData,
+	ProductDetailVariant,
+	ProductDetailCategory,
 } from "./types"
 import { searchProductsPaginated } from "./search/engine"
 
@@ -36,16 +39,51 @@ import { searchProductsPaginated } from "./search/engine"
 
 /* ================= MAP PRODUCT ================= */
 
+type ProductMediaRecord = {
+	sortOrder: number
+	isPrimary: boolean
+	media: {
+		id: number
+		url: string
+		filename: string
+		originalName: string
+	}
+}
+
+type ProductRecord = {
+	id: number
+	name: string
+	slug: string
+	sku: string
+	brand: string | null
+	description: string | null
+	shortDescription: string | null
+	price: number
+	discount: number
+	stock: number
+	rating: number
+	ratingCount: number
+	status: "draft" | "active" | "archived"
+	isFeatured: boolean
+	seoTitle: string | null
+	seoDescription: string | null
+	createdAt: Date
+	updatedAt: Date
+	publishedAt: Date | null
+	deletedAt: Date | null
+	productMedia?: ProductMediaRecord[]
+}
+
 function mapProductMedia(
-	product:any
+	product: ProductRecord
 ):ProductWithMedia{
 
 	return{
 
 		...product,
 
-		media:product.productMedia.map(
-			(item:any)=>({
+		media:(product.productMedia ?? []).map(
+			(item)=>({
 
 				id:item.media.id,
 
@@ -70,7 +108,7 @@ function mapProductMedia(
 /* ================= MAP CARD ================= */
 
 function mapProductCard(
-	product:any
+	product: ProductRecord
 ):ProductCardData{
 
 	const mapped=mapProductMedia(product)
@@ -244,9 +282,60 @@ export async function getProductsCount() {
 
 /* ================= PRODUCT DETAIL ================= */
 
+type ProductDetailRecord = ProductRecord & {
+	variants?: Array<{
+		id: number
+		sku: string | null
+		color: string | null
+		size: string | null
+		price: number | null
+		stock: number | null
+	}>
+	productCategories?: Array<{
+		category: {
+			id: number
+			name: string
+			slug: string
+		} | null
+	}>
+}
+
+function mapProductDetail(
+	product: ProductDetailRecord
+):ProductDetailData{
+
+	const mapped = mapProductMedia(product)
+
+	const variants: ProductDetailVariant[] =
+		(product.variants ?? []).map((variant) => ({
+			id: variant.id,
+			sku: variant.sku ?? null,
+			color: variant.color ?? null,
+			size: variant.size ?? null,
+			price: variant.price ?? null,
+			stock: variant.stock ?? null,
+		}))
+
+	const categories: ProductDetailCategory[] =
+		(product.productCategories ?? [])
+			.map((item) => item.category)
+			.filter((category): category is ProductDetailCategory => Boolean(category))
+			.map((category) => ({
+				id: category.id,
+				name: category.name,
+				slug: category.slug,
+			}))
+
+	return {
+		...mapped,
+		variants,
+		categories,
+	}
+}
+
 export async function getProductBySlug(
 	slug:string
-){
+): Promise<ProductDetailData | null>{
 
 	const product=
 		await getProductBySlugRepository(slug)
@@ -255,7 +344,7 @@ export async function getProductBySlug(
 		return null
 	}
 
-	return mapProductMedia(product)
+	return mapProductDetail(product)
 }
 
 

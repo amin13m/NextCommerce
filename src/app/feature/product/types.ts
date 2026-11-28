@@ -90,6 +90,26 @@ export interface ProductWithMedia extends Product {
 	media: ProductImage[]
 }
 
+export interface ProductDetailVariant {
+	id: number
+	sku: string | null
+	color: string | null
+	size: string | null
+	price: number | null
+	stock: number | null
+}
+
+export interface ProductDetailCategory {
+	id: number
+	name: string
+	slug: string
+}
+
+export interface ProductDetailData extends ProductWithMedia {
+	variants: ProductDetailVariant[]
+	categories: ProductDetailCategory[]
+}
+
 
 
 /* ================= PRICE ================= */

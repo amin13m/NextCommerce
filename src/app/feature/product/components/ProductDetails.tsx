@@ -1,0 +1,423 @@
+"use client"
+
+import { useMemo, useState } from "react"
+import Image from "next/image"
+import {
+  Check,
+  ChevronLeft,
+  Heart,
+  Minus,
+  Package,
+  Plus,
+  RotateCcw,
+  Share2,
+  ShieldCheck,
+  ShoppingCart,
+  Star,
+  Truck,
+} from "lucide-react"
+
+import { Button, Card } from "@/components/ui"
+import { formatPrice, getFinalPrice } from "../utils"
+import type { ProductDetailData } from "../types"
+
+interface ProductDetailsProps {
+  product: ProductDetailData
+}
+
+const FALLBACK_IMAGE = "/uploads/asus-rog-strix-helios-black-1-1500x1500.jpg"
+
+export default function ProductDetails({ product }: ProductDetailsProps) {
+  const images = useMemo(() => {
+    const mediaImages = [...product.media]
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((item) => item.url)
+      .filter((url): url is string => Boolean(url))
+
+    return mediaImages.length > 0 ? mediaImages : [FALLBACK_IMAGE]
+  }, [product.media])
+
+  const [activeImage, setActiveImage] = useState(0)
+  const [quantity, setQuantity] = useState(1)
+  const [favorite, setFavorite] = useState(false)
+  const [activeTab, setActiveTab] = useState("description")
+  const [selectedVariantId, setSelectedVariantId] = useState<number | null>(
+    product.variants[0]?.id ?? null
+  )
+  const [selectionKey, setSelectionKey] = useState(`${product.id}:initial`)
+
+  const currentSelectionKey = `${product.id}:${selectedVariantId ?? "base"}`
+
+  if (selectionKey !== currentSelectionKey) {
+    setSelectionKey(currentSelectionKey)
+    setActiveImage(0)
+    setQuantity(1)
+  }
+
+  const selectedVariant = useMemo(
+    () => product.variants.find((variant) => variant.id === selectedVariantId) ?? null,
+    [product.variants, selectedVariantId]
+  )
+
+  const basePrice = selectedVariant?.price ?? product.price
+  const finalPrice = getFinalPrice(basePrice, product.discount)
+  const availableStock = selectedVariant?.stock ?? product.stock
+  const inStock = availableStock > 0
+  const ratingValue = product.rating / 10
+
+  const specs = [
+    ["برند", product.brand],
+    ["مدل", product.name],
+    ["شناسه محصول", product.sku],
+    ["دسته‌بندی", product.categories.map((category) => category.name).join("، ")],
+    ["موجودی", inStock ? `${availableStock.toLocaleString("fa-IR")} عدد` : "ناموجود"],
+  ].filter(([, value]) => Boolean(value && String(value).trim()))
+
+  const handleShare = async () => {
+    if (typeof window === "undefined") return
+    try {
+      await navigator.clipboard.writeText(window.location.href)
+    } catch {
+      // ignore clipboard errors
+    }
+  }
+
+  return (
+    <main dir="rtl" className="min-h-screen bg-background pb-20">
+      <div className="mx-auto max-w-[1440px] px-3 py-6 sm:px-6 lg:px-10">
+        <div className="mb-6 flex items-center gap-2 text-xs text-muted-foreground">
+          <span>خانه</span>
+          <ChevronLeft size={14} />
+          <span>محصولات</span>
+          <ChevronLeft size={14} />
+          <span className="text-foreground">{product.name}</span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.1fr_1fr_340px] lg:gap-8">
+          <section className="min-w-0">
+            <div className="relative aspect-square overflow-hidden rounded-3xl border bg-card">
+              {product.discount > 0 && (
+                <span className="absolute right-4 top-4 z-10 rounded-xl bg-destructive px-3 py-1.5 text-sm font-bold text-white">
+                  {product.discount.toLocaleString("fa-IR")}٪ تخفیف
+                </span>
+              )}
+
+              <Image
+                src={images[Math.min(activeImage, images.length - 1)]}
+                alt={product.name}
+                fill
+                priority
+                sizes="(max-width: 1024px) 100vw, 40vw"
+                className="object-contain p-8 transition duration-500 hover:scale-105"
+              />
+            </div>
+
+            {images.length > 1 && (
+              <div className="mt-4 grid grid-cols-4 gap-3">
+                {images.map((image, index) => (
+                  <button
+                    key={`${image}-${index}`}
+                    type="button"
+                    onClick={() => setActiveImage(index)}
+                    className={`relative aspect-square overflow-hidden rounded-xl border-2 bg-card transition ${
+                      activeImage === index
+                        ? "border-primary"
+                        : "border-border hover:border-primary/40"
+                    }`}
+                  >
+                    <Image
+                      src={image}
+                      alt={`${product.name} ${index + 1}`}
+                      fill
+                      sizes="100px"
+                      className="object-contain p-2"
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="min-w-0 space-y-5">
+            <div>
+              {product.brand && (
+                <p className="mb-2 text-sm font-medium text-primary">{product.brand}</p>
+              )}
+
+              <h1 className="text-2xl font-bold leading-relaxed sm:text-3xl">{product.name}</h1>
+
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-1 text-amber-500">
+                  <Star size={17} fill="currentColor" />
+                  <span className="font-bold">{ratingValue.toFixed(1)}</span>
+                </div>
+
+                <span className="text-sm text-muted-foreground">
+                  ({product.ratingCount.toLocaleString("fa-IR")} نظر)
+                </span>
+
+                <span className="h-1 w-1 rounded-full bg-border" />
+
+                <span
+                  className={`flex items-center gap-1 text-sm ${
+                    inStock ? "text-emerald-600" : "text-destructive"
+                  }`}
+                >
+                  <Check size={15} />
+                  {inStock ? "موجود در انبار" : "ناموجود"}
+                </span>
+              </div>
+            </div>
+
+            <div className="h-px bg-border" />
+
+            <div className="space-y-2">
+              <h2 className="font-semibold">معرفی محصول</h2>
+              <p className="text-sm leading-8 text-muted-foreground">
+                {product.description?.trim() || product.shortDescription?.trim() || "توضیحاتی برای این محصول ثبت نشده است."}
+              </p>
+            </div>
+
+            {product.variants.length > 0 && (
+              <div className="space-y-3">
+                <h2 className="font-semibold">انتخاب مدل</h2>
+                <div className="flex flex-wrap gap-2">
+                  {product.variants.map((variant) => {
+                    const label = [variant.color, variant.size].filter(Boolean).join(" / ") || variant.sku || `مدل ${variant.id}`
+                    const selected = variant.id === selectedVariantId
+                    return (
+                      <button
+                        key={variant.id}
+                        type="button"
+                        onClick={() => setSelectedVariantId(variant.id)}
+                        className={`rounded-xl border px-4 py-2 text-sm transition ${
+                          selected
+                            ? "border-primary bg-primary/5 text-primary"
+                            : "border-border hover:bg-muted"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-4">
+              <h2 className="font-semibold">ویژگی‌های محصول</h2>
+              {specs.length > 0 ? (
+                specs.map(([key, value]) => (
+                  <div
+                    key={key}
+                    className="flex items-center justify-between border-b border-border/60 pb-3 text-sm"
+                  >
+                    <span className="text-muted-foreground">{key}</span>
+                    <span className="font-medium">{value}</span>
+                  </div>
+                ))
+              ) : (
+                <p className="text-sm text-muted-foreground">ویژگی ثبت‌شده‌ای برای این محصول موجود نیست.</p>
+              )}
+            </div>
+          </section>
+
+          <aside className="min-w-0">
+            <Card className="sticky top-24 space-y-5 rounded-3xl p-5 shadow-sm">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium">فروشنده</span>
+                <span className="text-sm font-semibold">فروشگاه اصلی</span>
+              </div>
+
+              <div className="h-px bg-border" />
+
+              <div className="space-y-2">
+                {product.discount > 0 && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-muted-foreground">قیمت اصلی</span>
+                    <span className="text-sm text-muted-foreground line-through">
+                      {formatPrice(basePrice)} تومان
+                    </span>
+                  </div>
+                )}
+
+                <div className="flex items-end justify-between">
+                  <span className="text-sm text-muted-foreground">قیمت نهایی</span>
+                  <span className="text-2xl font-bold text-primary">
+                    {formatPrice(finalPrice)} تومان
+                  </span>
+                </div>
+              </div>
+
+              <div className="h-px bg-border" />
+
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium">تعداد</span>
+                <div className="flex items-center gap-3 rounded-xl border p-1">
+                  <button
+                    type="button"
+                    disabled={!inStock || quantity >= availableStock}
+                    onClick={() => setQuantity((q) => Math.min(availableStock, q + 1))}
+                    className="rounded-lg p-2 transition hover:bg-muted disabled:opacity-40"
+                  >
+                    <Plus size={16} />
+                  </button>
+
+                  <span className="min-w-5 text-center font-semibold">
+                    {quantity.toLocaleString("fa-IR")}
+                  </span>
+
+                  <button
+                    type="button"
+                    disabled={quantity <= 1}
+                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                    className="rounded-lg p-2 transition hover:bg-muted disabled:opacity-40"
+                  >
+                    <Minus size={16} />
+                  </button>
+                </div>
+              </div>
+
+              <Button className="h-12 w-full rounded-xl text-base font-semibold" disabled={!inStock}>
+                <ShoppingCart size={19} />
+                {inStock ? "افزودن به سبد خرید" : "ناموجود"}
+              </Button>
+
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  variant="outline"
+                  className="h-11 rounded-xl"
+                  onClick={() => setFavorite((value) => !value)}
+                  type="button"
+                >
+                  <Heart
+                    size={17}
+                    className={favorite ? "fill-red-500 text-red-500" : ""}
+                  />
+                  علاقه‌مندی
+                </Button>
+
+                <Button
+                  variant="outline"
+                  className="h-11 rounded-xl"
+                  onClick={handleShare}
+                  type="button"
+                >
+                  <Share2 size={17} />
+                  اشتراک
+                </Button>
+              </div>
+
+              <div className="space-y-4 border-t pt-4">
+                {[
+                  { icon: Truck, title: "ارسال سریع", text: "ارسال به سراسر کشور" },
+                  { icon: ShieldCheck, title: "ضمانت اصالت کالا", text: "تضمین کیفیت محصول" },
+                  { icon: RotateCcw, title: "ضمانت بازگشت", text: "امکان بازگشت طبق شرایط فروشگاه" },
+                  { icon: Package, title: "بسته‌بندی مطمئن", text: "ارسال ایمن سفارش" },
+                ].map((item) => (
+                  <div key={item.title} className="flex items-center gap-3">
+                    <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted">
+                      <item.icon size={19} className="text-muted-foreground" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold">{item.title}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{item.text}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </aside>
+        </div>
+
+        <section className="mt-12 rounded-3xl border bg-card p-4 sm:p-7">
+          <div className="flex gap-6 overflow-x-auto border-b">
+            {[
+              ["description", "توضیحات"],
+              ["specifications", "مشخصات فنی"],
+              ["reviews", "نظرات کاربران"],
+              ["questions", "پرسش و پاسخ"],
+            ].map(([key, title]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setActiveTab(key)}
+                className={`shrink-0 border-b-2 pb-4 text-sm font-semibold transition ${
+                  activeTab === key
+                    ? "border-primary text-primary"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {title}
+              </button>
+            ))}
+          </div>
+
+          <div className="min-h-40 py-7">
+            {activeTab === "description" && (
+              <div className="max-w-4xl space-y-3">
+                <h3 className="text-lg font-bold">درباره محصول</h3>
+                <p className="text-sm leading-9 text-muted-foreground">
+                  {product.description?.trim() || product.shortDescription?.trim() || "توضیحاتی برای این محصول ثبت نشده است."}
+                </p>
+              </div>
+            )}
+
+            {activeTab === "specifications" && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {specs.length > 0 ? (
+                  specs.map(([key, value]) => (
+                    <div key={key} className="flex justify-between rounded-xl bg-muted/50 p-4 text-sm">
+                      <span className="text-muted-foreground">{key}</span>
+                      <span className="font-semibold">{String(value)}</span>
+                    </div>
+                  ))
+                ) : (
+                  <div className="text-sm text-muted-foreground">مشخصاتی ثبت نشده است.</div>
+                )}
+              </div>
+            )}
+
+            {activeTab === "reviews" && (
+              <div className="text-sm text-muted-foreground">هنوز نظری ثبت نشده است.</div>
+            )}
+
+            {activeTab === "questions" && (
+              <div className="text-sm text-muted-foreground">هنوز پرسشی ثبت نشده است.</div>
+            )}
+          </div>
+        </section>
+
+        <section className="mt-12">
+          <div className="mb-6 flex items-center justify-between">
+            <div>
+              <h2 className="text-xl font-bold">محصولات مرتبط</h2>
+              <p className="mt-1 text-sm text-muted-foreground">محصولاتی که ممکن است دوست داشته باشید</p>
+            </div>
+            <Button variant="outline" size="sm" type="button">
+              مشاهده همه
+              <ChevronLeft size={16} />
+            </Button>
+          </div>
+
+          <div className="rounded-2xl border border-dashed p-10 text-center text-sm text-muted-foreground">
+            محصولات مرتبط در این قسمت نمایش داده می‌شوند.
+          </div>
+        </section>
+      </div>
+
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 p-3 backdrop-blur-lg lg:hidden">
+        <div className="mx-auto flex max-w-xl items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs text-muted-foreground">قیمت نهایی</p>
+            <p className="truncate font-bold text-primary">{formatPrice(finalPrice)} تومان</p>
+          </div>
+          <Button className="h-11 shrink-0 rounded-xl px-6" disabled={!inStock} type="button">
+            <ShoppingCart size={18} />
+            {inStock ? "افزودن به سبد" : "ناموجود"}
+          </Button>
+        </div>
+      </div>
+    </main>
+  )
+}

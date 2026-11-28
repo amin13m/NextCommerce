@@ -366,6 +366,7 @@ useEffect(() => {
 					z-50
 					mt-2
 					w-[min(340px,calc(100vw-24px))]
+					h-[max(calc(100vw-50px))]
 					origin-top-left
 					rounded-2xl
 					border
