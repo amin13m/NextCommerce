@@ -24,9 +24,8 @@ src/db/*.db
 src/db/*.sqlite
 
 
-# Drizzle generated migration artifacts (اختیاری)
-# migrations را معمولاً commit می‌کنیم
-src/db/migrations/
+# Drizzle generated migration artifacts are committed
+
 
 
 # Uploaded files

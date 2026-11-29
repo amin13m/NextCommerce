@@ -1,14 +1,17 @@
 import { relations } from "drizzle-orm"
 
+
 import {
   users,
   addresses,
   sessions,
   notifications,
   categories,
+  tags,
   products,
   productVariants,
   productCategories,
+  productTags,
   reviews,
   wishlist,
   carts,
@@ -25,7 +28,7 @@ import {
 } from "./schema"
 
 /* ================= USERS ================= */
-export const usersRelations = relations(users, ({ one, many }) => ({
+export const usersRelations = relations(users, ({ many }) => ({
   addresses: many(addresses),
   sessions: many(sessions),
   notifications: many(notifications),
@@ -73,6 +76,7 @@ export const productsRelations=relations(products,({many})=>({
   wishlist:many(wishlist),
   orderItems:many(orderItems),
   productCategories:many(productCategories),
+  productTags:many(productTags),
   inventoryLogs:many(inventoryLogs),
   productMedia:many(productMedia)
 }));
@@ -126,6 +130,30 @@ export const productCategoriesRelations = relations(
     category: one(categories, {
       fields: [productCategories.categoryId],
       references: [categories.id],
+    }),
+  })
+)
+
+/* ================= TAGS ================= */
+export const tagsRelations = relations(
+  tags,
+  ({ many }) => ({
+    productTags: many(productTags),
+  })
+)
+
+/* ================= PRODUCT TAGS (M:N) ================= */
+export const productTagsRelations = relations(
+  productTags,
+  ({ one }) => ({
+    product: one(products, {
+      fields: [productTags.productId],
+      references: [products.id],
+    }),
+
+    tag: one(tags, {
+      fields: [productTags.tagId],
+      references: [tags.id],
     }),
   })
 )

@@ -6,6 +6,7 @@ import {
 	getProductByIdRepository,
 	getPopularBrandsRepository,
 	getProductsCountRepository,
+	rollbackProductRepository,
 } from "./repository"
 
 import {
@@ -21,10 +22,20 @@ import {
 } from "./slug"
 
 import {
+	deleteUploadedMedia,
 	uploadProductImage,
 } from "../media/service"
 
+import {
+	validateImageInput,
+} from "../media/validation"
+
 import type {
+	Media,
+} from "../media/types"
+
+import type {
+	Product,
 	ProductCardData,
 	ProductWithMedia,
 	ProductQuery,
@@ -367,9 +378,23 @@ export async function getProductById(
 
 /* ================= CREATE ================= */
 
+export type CreateProductResult =
+	| {
+			success: true
+			product: Product
+	  }
+	| {
+			success: false
+			message?: string
+			errors?: {
+				formErrors: string[]
+				fieldErrors: Record<string, string[] | undefined>
+			}
+	  }
+
 export async function createProductService(
 	input:unknown
-){
+): Promise<CreateProductResult>{
 
 	const result=
 		createProductSchema.safeParse(input)
@@ -389,67 +414,190 @@ export async function createProductService(
 
 	const data=result.data
 
-	const slug=
-		await generateUniqueSlug(data.name)
+	const images=
+		data.images && data.images.length > 0
+			? data.images
+			: data.image
+				? [data.image]
+				: []
 
-	const sku=
-		generateSKU()
+	/*
+	|--------------------------------------------------------------------------
+	| Validate every image before touching the database so an invalid upload
+	| cannot leave a product behind.
+	|--------------------------------------------------------------------------
+	*/
 
+	try{
 
-	const product=
-		await createProductRepository({
+		for(const file of images){
 
-			name:data.name,
+			validateImageInput({
+				file,
+				mediaType:"product_image"
+			})
 
-			slug,
+		}
 
-			sku,
+	}catch(error){
 
-			brand:data.brand,
+		return{
 
-			description:data.description,
+			success:false,
 
-			shortDescription:data.shortDescription,
+			message:
+				error instanceof Error
+					? error.message
+					: "تصویر ارسال‌شده معتبر نیست."
 
-			price:data.price,
-
-			discount:data.discount,
-
-			stock:data.stock,
-
-			status:data.status,
-
-			isFeatured:data.isFeatured,
-
-			seoTitle:data.seoTitle,
-
-			seoDescription:data.seoDescription
-
-		})
-
-
-	if(data.image){
-
-		await uploadProductImage({
-
-			file:data.image,
-
-			productId:product.id,
-
-			isPrimary:true,
-
-			sortOrder:0
-
-		})
+		}
 
 	}
 
 
-	return{
+	let createdProduct:Product | null=null
+	const uploadedMedia:Media[]=[]
 
-		success:true,
+	try{
 
-		product
+		const slug=
+			await generateUniqueSlug(data.name)
+
+		const sku=
+			generateSKU()
+
+
+		const product=
+			await createProductRepository(
+
+				{
+
+					name:data.name,
+
+					slug,
+
+					sku,
+
+					brand:data.brand,
+
+					description:data.description,
+
+					shortDescription:data.shortDescription,
+
+					price:data.price,
+
+					discount:data.discount,
+
+					stock:data.stock,
+
+					status:data.status,
+
+					isFeatured:data.isFeatured,
+
+					seoTitle:data.seoTitle,
+
+					seoDescription:data.seoDescription
+
+				},
+
+				data.categories ?? [],
+
+				data.tags ?? []
+
+			)
+
+		if(!product || !product.id){
+
+			throw new Error(
+				"Product insert did not return a row"
+			)
+
+		}
+
+		createdProduct=product
+
+
+		for(let index=0;index<images.length;index++){
+
+			const media=
+				await uploadProductImage({
+
+					file:images[index],
+
+					productId:product.id,
+
+					isPrimary:index===0,
+
+					sortOrder:index
+
+				})
+
+			if(!media || !media.id){
+
+				throw new Error(
+					"Media upload did not return a row"
+				)
+
+			}
+
+			uploadedMedia.push(media)
+
+		}
+
+
+		return{
+
+			success:true,
+
+			product
+
+		}
+
+	}catch(error){
+
+		/*
+		|--------------------------------------------------------------------------
+		| Roll back everything created by this attempt so a failed upload never
+		| leaves an orphaned product, media row, or stored file behind.
+		|--------------------------------------------------------------------------
+		*/
+
+		if(createdProduct){
+
+			for(const media of uploadedMedia){
+
+				await deleteUploadedMedia(
+					createdProduct.id,
+					media
+				)
+
+			}
+
+			await rollbackProductRepository(createdProduct.id)
+				.catch((rollbackError)=>{
+
+					console.error(
+						"[createProductService] rollback failed",
+						rollbackError
+					)
+
+				})
+
+		}
+
+		console.error(
+			"[createProductService]",
+			error
+		)
+
+		return{
+
+			success:false,
+
+			message:
+				"خطایی هنگام ایجاد محصول رخ داد."
+
+		}
 
 	}
 

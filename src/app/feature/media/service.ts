@@ -1,8 +1,13 @@
 import { processImage } from "./image";
-import { saveImageInStorage } from "./storage";
+import { deleteImageFromStorage, saveImageInStorage } from "./storage";
 import { validateImageInput } from "./validation";
-import { attachMediaToProduct, createMedia } from "./repository";
-import { AttachProductImageInput } from "./types";
+import {
+  attachMediaToProduct,
+  createMedia,
+  deleteMedia,
+  detachMediaFromProduct,
+} from "./repository";
+import { AttachProductImageInput, Media } from "./types";
 
 export async function uploadMedia(input:unknown){
   const data=validateImageInput(input);
@@ -10,13 +15,18 @@ export async function uploadMedia(input:unknown){
   const processed=await processImage(data.file);
   const stored=await saveImageInStorage(processed);
 
-  return await createMedia({
-    filename:stored.filename,
-    originalName:data.file.name,
-    mediaType:data.mediaType,
-    path:stored.path,
-    url:stored.url
-  });
+  try{
+    return await createMedia({
+      filename:stored.filename,
+      originalName:data.file.name,
+      mediaType:data.mediaType,
+      path:stored.path,
+      url:stored.url
+    });
+  }catch(error){
+    await deleteImageFromStorage(stored.path);
+    throw error;
+  }
 }
 
 
@@ -27,12 +37,29 @@ export async function uploadProductImage(input:AttachProductImageInput){
     mediaType:"product_image"
   });
 
-  await attachMediaToProduct({
-    productId:input.productId,
-    mediaId:media.id,
-    isPrimary:input.isPrimary??false,
-    sortOrder:input.sortOrder??0
-  });
+  try{
+    await attachMediaToProduct({
+      productId:input.productId,
+      mediaId:media.id,
+      isPrimary:input.isPrimary??false,
+      sortOrder:input.sortOrder??0
+    });
+  }catch(error){
+    await deleteMedia(media.id).catch(()=>undefined);
+    await deleteImageFromStorage(media.path);
+    throw error;
+  }
 
   return media;
+}
+
+
+
+export async function deleteUploadedMedia(
+  productId:number,
+  media:Media
+){
+  await detachMediaFromProduct(productId,media.id).catch(()=>undefined);
+  await deleteMedia(media.id).catch(()=>undefined);
+  await deleteImageFromStorage(media.path);
 }

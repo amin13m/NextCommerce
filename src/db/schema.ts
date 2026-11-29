@@ -136,6 +136,29 @@ export const categories = sqliteTable(
 	})
 )
 
+/* ================= TAGS ================= */
+export const tags = sqliteTable(
+	"tags",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+
+		name: text("name").notNull(),
+		slug: text("slug").notNull(),
+
+		createdAt: integer("created_at", { mode: "timestamp" })
+			.notNull()
+			.default(sql`(unixepoch())`),
+
+		updatedAt: integer("updated_at", { mode: "timestamp" })
+			.notNull()
+			.default(sql`(unixepoch())`),
+	},
+	(table) => ({
+		nameUnique: uniqueIndex("tags_name_unique").on(table.name),
+		slugUnique: uniqueIndex("tags_slug_unique").on(table.slug),
+	})
+)
+
 /* ================= PRODUCTS ================= */
 export const products = sqliteTable(
   "products",
@@ -269,6 +292,26 @@ export const productCategories = sqliteTable(
     pk: uniqueIndex("product_category_unique").on(
       t.productId,
       t.categoryId
+    ),
+  })
+)
+
+/* ================= PRODUCT TAG (M:N) ================= */
+export const productTags = sqliteTable(
+  "product_tags",
+  {
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id),
+
+    tagId: integer("tag_id")
+      .notNull()
+      .references(() => tags.id),
+  },
+  (t) => ({
+    pk: uniqueIndex("product_tag_unique").on(
+      t.productId,
+      t.tagId
     ),
   })
 )

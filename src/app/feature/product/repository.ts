@@ -1,10 +1,18 @@
 import { db } from "@/db"
 import {
+	categories,
 	products,
 	productMedia,
 	productVariants,
 	productCategories,
+	productTags,
+	tags,
 } from "@/db/schema"
+import { normalizeTagNames } from "../tag/normalize"
+import {
+	linkTagsToProduct,
+	resolveOrCreateTagIds,
+} from "../tag/repository"
 import {
 	and,
 	asc,
@@ -14,7 +22,6 @@ import {
 	inArray,
 	isNull,
 	lte,
-	like,
 	sql,
 	SQL,
 } from "drizzle-orm"
@@ -25,14 +32,121 @@ import type { NewProduct, ProductQuery } from "./types"
 /* ================= CREATE ================= */
 
 export async function createProductRepository(
-	data: NewProduct
+	data: NewProduct,
+	categoryIds: number[] = [],
+	tagNames: string[] = []
 ) {
-	const [product] = await db
-		.insert(products)
-		.values(data)
-		.returning()
+	return db.transaction((tx) => {
+		const product = tx
+			.insert(products)
+			.values(data)
+			.returning()
+			.get()
 
-	return product
+		if (!product || !product.id) {
+			throw new Error(
+				"Product insert did not return a row"
+			)
+		}
+
+		if (categoryIds.length > 0) {
+			const validCategories = tx
+				.select({
+					id: categories.id,
+				})
+				.from(categories)
+				.where(
+					and(
+						inArray(categories.id, categoryIds),
+						eq(categories.isActive, true),
+						isNull(categories.deletedAt)
+					)
+				)
+				.all()
+
+			if (validCategories.length > 0) {
+				tx.insert(productCategories)
+					.values(
+						validCategories.map((category) => ({
+							productId: product.id,
+							categoryId: category.id,
+						}))
+					)
+					.run()
+			}
+		}
+
+		if (tagNames.length > 0) {
+			const expectedTagCount =
+				normalizeTagNames(tagNames).length
+
+			const tagIds = resolveOrCreateTagIds(
+				tx,
+				tagNames
+			)
+
+			if (tagIds.length !== expectedTagCount) {
+				throw new Error(
+					"Tag resolution did not return an id for every tag"
+				)
+			}
+
+			linkTagsToProduct(
+				tx,
+				product.id,
+				tagIds
+			)
+		}
+
+		return product
+	})
+}
+
+
+
+/* ================= ROLLBACK CREATE ================= */
+
+export async function rollbackProductRepository(
+	productId: number
+) {
+	db.transaction((tx) => {
+		const linkedTags = tx
+			.select({ tagId: productTags.tagId })
+			.from(productTags)
+			.where(eq(productTags.productId, productId))
+			.all()
+
+		tx.delete(productMedia)
+			.where(eq(productMedia.productId, productId))
+			.run()
+
+		tx.delete(productCategories)
+			.where(eq(productCategories.productId, productId))
+			.run()
+
+		tx.delete(productTags)
+			.where(eq(productTags.productId, productId))
+			.run()
+
+		tx.delete(products)
+			.where(eq(products.id, productId))
+			.run()
+
+		for (const { tagId } of linkedTags) {
+			const stillLinked = tx
+				.select({ tagId: productTags.tagId })
+				.from(productTags)
+				.where(eq(productTags.tagId, tagId))
+				.limit(1)
+				.all()
+
+			if (stillLinked.length === 0) {
+				tx.delete(tags)
+					.where(eq(tags.id, tagId))
+					.run()
+			}
+		}
+	})
 }
 
 

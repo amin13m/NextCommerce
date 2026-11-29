@@ -80,6 +80,7 @@ interface FormMessageProps{
 	type?:
 		| "error"
 		| "success"
+		| "info"
 }
 
 
@@ -101,7 +102,10 @@ export function FormMessage({
 			"border-destructive/20 bg-destructive/10 text-destructive",
 
 		success:
-			"border-green-500/20 bg-green-500/10 text-green-700 dark:text-green-400"
+			"border-green-500/20 bg-green-500/10 text-green-700 dark:text-green-400",
+
+		info:
+			"border-primary/20 bg-primary/10 text-primary"
 
 	}
 
@@ -109,7 +113,7 @@ export function FormMessage({
 
 	return(
 		<p
-			role="alert"
+			role={type === "error" ? "alert" : "status"}
 			className={cn(
 				"rounded-xl border px-3 py-2 text-sm",
 				variants[type]
@@ -118,5 +122,49 @@ export function FormMessage({
 			{message}
 		</p>
 	)
+}
 
+
+
+interface FormNotificationProps{
+	message:string
+	type?:
+		| "error"
+		| "success"
+		| "info"
+}
+
+
+export function FormNotification({
+	message,
+	type="error"
+}:FormNotificationProps){
+
+
+	const variants={
+
+		error:
+			"border-destructive/20 bg-destructive/10 text-destructive",
+
+		success:
+			"border-green-500/20 bg-green-500/10 text-green-700 dark:text-green-400",
+
+		info:
+			"border-primary/20 bg-primary/10 text-primary"
+
+	}
+
+
+	return(
+		<p
+			role={type === "error" ? "alert" : "status"}
+			aria-live="polite"
+			className={cn(
+				"form-notification w-fit max-w-full rounded-xl border px-3 py-2 text-right text-sm",
+				variants[type]
+			)}
+		>
+			{message}
+		</p>
+	)
 }

@@ -39,6 +39,33 @@ export interface CreateProductInput {
 	isFeatured: boolean
 	seoTitle?: string
 	seoDescription?: string
+	categories?: number[]
+	tags?: string[]
+	images?: File[]
+}
+
+
+
+/* ================= CREATE PRODUCT ACTION STATE ================= */
+
+export interface CreateProductFieldErrors {
+	formErrors: string[]
+	fieldErrors: Record<string, string[] | undefined>
+}
+
+export type ProductActionStatus =
+	| "idle"
+	| "success"
+	| "error"
+	| "info"
+
+
+
+export interface CreateProductActionState {
+	status: ProductActionStatus
+	success: boolean
+	message?: string
+	errors?: CreateProductFieldErrors
 }
 
 

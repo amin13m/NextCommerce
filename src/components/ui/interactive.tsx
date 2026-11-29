@@ -11,12 +11,14 @@ import { Button } from "./primitives"
    ========================================================================== */
 
 interface FileDropzoneProps {
+  name?: string
   multiple?: boolean
   accept?: string
   onFilesChange?: (files: File[]) => void
 }
 
 export function FileDropzone({
+  name,
   multiple = false,
   accept,
   onFilesChange,
@@ -32,6 +34,21 @@ export function FileDropzone({
     onFilesChange?.(nextFiles)
   }
 
+  function handleDrop(fileList: FileList) {
+    const nextFiles = multiple
+      ? Array.from(fileList)
+      : Array.from(fileList).slice(0, 1)
+
+    if (inputRef.current) {
+      const dataTransfer = new DataTransfer()
+      nextFiles.forEach((file) => dataTransfer.items.add(file))
+      inputRef.current.files = dataTransfer.files
+    }
+
+    setFiles(nextFiles)
+    onFilesChange?.(nextFiles)
+  }
+
   return (
     <div className="space-y-3">
       <div
@@ -43,7 +60,10 @@ export function FileDropzone({
         onDrop={(e) => {
           e.preventDefault()
           setIsDragging(false)
-          updateFiles(e.dataTransfer.files)
+
+          if (e.dataTransfer.files.length > 0) {
+            handleDrop(e.dataTransfer.files)
+          }
         }}
         onClick={() => inputRef.current?.click()}
         className={cn(
@@ -64,6 +84,7 @@ export function FileDropzone({
         <input
           ref={inputRef}
           type="file"
+          name={name}
           multiple={multiple}
           accept={accept}
           className="hidden"

@@ -1,23 +1,32 @@
 import { z } from "zod";
 
+const optionalText = z.string().trim().nullish();
+
 export const createProductSchema=z.object({
   name:z.string().trim().min(3).max(200),
-  description:z.string().optional(),
-  shortDescription:z.string().optional(),
-  brand:z.string().optional(),
+  description:optionalText,
+  shortDescription:optionalText,
+  brand:optionalText,
 
-  price:z.coerce.number().min(1),
-  discount:z.coerce.number().min(0).max(100),
-  stock:z.coerce.number().min(0),
+  price:z.coerce.number().int().min(1),
+  discount:z.coerce.number().int().min(0).max(100),
+  stock:z.coerce.number().int().min(0),
 
   status:z.enum(["draft","active","archived"]),
-  isFeatured:z.coerce.boolean(),
+  isFeatured:z.boolean(),
 
-  seoTitle:z.string().optional(),
-  seoDescription:z.string().optional(),
+  seoTitle:optionalText,
+  seoDescription:optionalText,
 
-  // فایل تصویر
-  image:z.instanceof(File).optional()
+  categories:z.array(z.coerce.number().int().positive()).nullish(),
+
+  tags:z.array(z.string().trim().min(1).max(80)).nullish(),
+
+  // فایل تصویر (تک فایل - سازگاری)
+  image:z.instanceof(File).nullish(),
+
+  // چند فایل تصویر
+  images:z.array(z.instanceof(File)).nullish()
 });
 
 export type CreateProductInput=z.infer<typeof createProductSchema>;

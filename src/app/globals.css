@@ -81,3 +81,31 @@ body{
 @theme {
   --font-sans: "Vazirmatn", sans-serif;
 }
+
+@keyframes form-notification-in-out {
+  0% {
+    opacity: 0;
+    transform: translateY(-0.5rem);
+  }
+
+  12%,
+  75% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(-0.5rem);
+  }
+}
+
+.form-notification {
+  animation: form-notification-in-out 3.2s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .form-notification {
+    animation: none;
+  }
+}

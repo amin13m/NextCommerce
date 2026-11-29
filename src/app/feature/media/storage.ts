@@ -10,6 +10,8 @@ export async function saveImageInStorage({buffer}:ProcessedImage){
 
 // دقیقا مثل pathlib  به جای  Path.cwd() / "public" ...
 
+    await fs.mkdir(uploadDir, { recursive: true });
+
     const filename = crypto.randomUUID() + ".webp";
     const filePath = path.join( uploadDir , filename );
 
@@ -22,4 +24,8 @@ export async function saveImageInStorage({buffer}:ProcessedImage){
         path:filePath,
         url:`/uploads/${filename}`
     };
+}
+
+export async function deleteImageFromStorage(filePath:string){
+    await fs.unlink(filePath).catch(()=>undefined);
 }

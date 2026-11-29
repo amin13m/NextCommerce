@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1786228632471,
+      "tag": "0000_thick_blazing_skull",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1795893079162,
+      "tag": "0001_icy_tomorrow_man",
+      "breakpoints": true
+    }
+  ]
+}

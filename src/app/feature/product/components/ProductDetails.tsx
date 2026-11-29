@@ -103,13 +103,13 @@ export default function ProductDetails({ product }: ProductDetailsProps) {
               )}
 
               <Image
-                src={images[Math.min(activeImage, images.length - 1)]}
-                alt={product.name}
-                fill
-                priority
-                sizes="(max-width: 1024px) 100vw, 40vw"
-                className="object-contain p-8 transition duration-500 hover:scale-105"
-              />
+  src={images[Math.min(activeImage, images.length - 1)]}
+  alt={product.name}
+  fill
+  priority
+  sizes="(max-width: 1024px) 100vw, 40vw"
+  className="object-cover transition duration-500 hover:scale-105"
+/>
             </div>
 
             {images.length > 1 && (

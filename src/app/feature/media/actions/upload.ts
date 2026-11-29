@@ -1,10 +1,13 @@
 "use server";
 
+import { requireAdmin } from "@/app/feature/auth/auth";
 import { uploadProductImage } from "../service";
 
 export async function uploadAction(formData:FormData){
+  await requireAdmin();
+
   try{
-    const media=await uploadProductImage({
+    await uploadProductImage({
       file:formData.get("image"),
       productId:Number(formData.get("productId")),
       isPrimary:true
@@ -14,7 +17,7 @@ export async function uploadAction(formData:FormData){
       success:true,
       media
     };*/
-  }catch(error){
+  }catch{
     /*
     return{
       success:false,

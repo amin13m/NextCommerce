@@ -1,27 +1,75 @@
 "use server";
 
-import { redirect } from "next/navigation";
+import { requireAdmin } from "@/app/feature/auth/auth";
 import { createProductService } from "../service";
+import type { CreateProductActionState } from "../types";
 
-export async function createProductAction(formData:FormData){
-  const result=await createProductService({
-    name:formData.get("name"),
-    brand:formData.get("brand"),
-    shortDescription:formData.get("shortDescription"),
-    description:formData.get("description"),
-    image:formData.get("image"),
-    price:formData.get("price"),
-    discount:formData.get("discount"),
-    stock:formData.get("stock"),
-    status:formData.get("status"),
-    isFeatured:formData.get("isFeatured")==="on",
-    seoTitle:formData.get("seoTitle"),
-    seoDescription:formData.get("seoDescription")
-  });
+function optionalString(
+  formData: FormData,
+  key: string
+): string | undefined {
+  const value = formData.get(key);
 
-  if(!result.success){
-    return result;
+  if (typeof value !== "string") {
+    return undefined;
   }
 
-  redirect("/admin/products");
+  const trimmed = value.trim();
+
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+export async function createProductAction(
+  _prevState: CreateProductActionState,
+  formData: FormData
+): Promise<CreateProductActionState> {
+  // Authorization must be enforced at the mutation boundary.
+  await requireAdmin();
+
+  try {
+    const images = formData
+      .getAll("images")
+      .filter(
+        (value): value is File =>
+          value instanceof File && value.size > 0
+      );
+
+    const result = await createProductService({
+      name: formData.get("name"),
+      brand: optionalString(formData, "brand"),
+      shortDescription: optionalString(formData, "shortDescription"),
+      description: optionalString(formData, "description"),
+      price: formData.get("price"),
+      discount: formData.get("discount"),
+      stock: formData.get("stock"),
+      status: formData.get("status"),
+      isFeatured: formData.get("isFeatured") === "on",
+      seoTitle: optionalString(formData, "seoTitle"),
+      seoDescription: optionalString(formData, "seoDescription"),
+      categories: formData.getAll("categories"),
+      tags: formData.getAll("tags"),
+      images,
+    });
+
+    if (!result.success) {
+      return {
+        ...result,
+        status: "error",
+      };
+    }
+
+    return {
+      status: "success",
+      success: true,
+      message: "محصول با موفقیت ایجاد شد.",
+    };
+  } catch (error) {
+    console.error("[createProductAction]", error);
+
+    return {
+      status: "error",
+      success: false,
+      message: "خطایی هنگام ایجاد محصول رخ داد.",
+    };
+  }
 }
