@@ -292,7 +292,7 @@ export default function CreateProductForm({
   return (
     <Card className="mx-auto w-full max-w-4xl">
       <CardHeader>
-        <h1 className="text-2xl font-semibold">ایجاد محصول جدید</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">ایجاد محصول جدید</h1>
         <p className="text-sm text-muted-foreground">
           اطلاعات محصول، دسته‌بندی، تصاویر و تنظیمات سئو را وارد کنید.
         </p>
@@ -314,7 +314,7 @@ export default function CreateProductForm({
 
           {/* اطلاعات پایه */}
           <section className="space-y-6">
-            <h2 className="text-lg font-semibold">اطلاعات محصول</h2>
+            <h2 className="text-lg font-bold text-foreground">اطلاعات محصول</h2>
 
             <FormField
               label="نام محصول"
@@ -382,7 +382,7 @@ export default function CreateProductForm({
 
           {/* تصاویر */}
           <section className="space-y-6 border-t border-border pt-8">
-            <h2 className="text-lg font-semibold">تصاویر محصول</h2>
+            <h2 className="text-lg font-bold text-foreground">تصاویر محصول</h2>
 
             <FileDropzone
               name="images"
@@ -393,7 +393,7 @@ export default function CreateProductForm({
 
           {/* قیمت و موجودی */}
           <section className="space-y-6 border-t border-border pt-8">
-            <h2 className="text-lg font-semibold">قیمت و موجودی</h2>
+            <h2 className="text-lg font-bold text-foreground">قیمت و موجودی</h2>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <FormField
@@ -436,7 +436,7 @@ export default function CreateProductForm({
 
           {/* دسته‌بندی و تگ */}
           <section className="space-y-6 border-t border-border pt-8">
-            <h2 className="text-lg font-semibold">دسته‌بندی و تگ‌ها</h2>
+            <h2 className="text-lg font-bold text-foreground">دسته‌بندی و تگ‌ها</h2>
 
             <FormField
               label="دسته‌بندی‌ها"
@@ -481,7 +481,7 @@ export default function CreateProductForm({
 
           {/* SEO */}
           <section className="space-y-6 border-t border-border pt-8">
-            <h2 className="text-lg font-semibold">تنظیمات SEO</h2>
+            <h2 className="text-lg font-bold text-foreground">تنظیمات SEO</h2>
 
             <FormField
               label="عنوان SEO"
@@ -509,7 +509,7 @@ export default function CreateProductForm({
 
           {/* تنظیمات */}
           <section className="space-y-4 border-t border-border pt-8">
-            <h2 className="text-lg font-semibold">تنظیمات</h2>
+            <h2 className="text-lg font-bold text-foreground">تنظیمات</h2>
 
             <Checkbox
               name="isFeatured"

@@ -69,8 +69,8 @@ export function FileDropzone({
         className={cn(
           "flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed p-8 text-center transition",
           isDragging
-            ? "border-primary bg-primary/5"
-            : "border-border hover:border-primary/50 hover:bg-muted/40"
+            ? "border-primary bg-primary-soft"
+            : "border-border-strong hover:border-primary/50 hover:bg-muted/40"
         )}
       >
         <Upload className="mb-3 h-8 w-8 text-muted-foreground" />
@@ -153,7 +153,7 @@ export function ItemSelector({
             className={cn(
               "flex items-center justify-between rounded-xl border p-3 text-right transition",
               selected
-                ? "border-primary bg-primary/5"
+                ? "border-primary bg-primary-soft"
                 : "border-border hover:bg-muted"
             )}
           >
@@ -203,7 +203,7 @@ export function EditableList({
           value={value}
           onChange={(e) => setValue(e.target.value)}
           placeholder={placeholder}
-          className="flex-1 rounded-xl border border-border bg-background px-4 py-2 outline-none focus:border-primary"
+          className="flex-1 rounded-xl border border-border bg-card px-4 py-2 outline-none focus:border-primary"
         />
 
         <Button type="button" onClick={addItem}>

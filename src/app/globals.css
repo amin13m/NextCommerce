@@ -1,5 +1,303 @@
 @import "tailwindcss";
 
+/*
+|--------------------------------------------------------------------------
+| Theme strategy
+|--------------------------------------------------------------------------
+| Light is the default for the whole application. Dark mode is opt-in via
+| the `.dark` class on <html> (used by the admin header toggle) instead of
+| following the operating system, so the dashboard always opens in its
+| polished light theme.
+|
+*/
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ================= DEFAULT (STOREFRONT) TOKENS ================= */
+
+:root {
+  color-scheme: light;
+
+  --background: #ffffff;
+  --foreground: #111827;
+
+  --card: #ffffff;
+  --card-foreground: #111827;
+
+  --border: #e5e7eb;
+  --border-strong: #d1d5db;
+
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-soft: #eff6ff;
+  --primary-strong: #1d4ed8;
+  --primary-foreground: #ffffff;
+
+  --secondary: #f3f4f6;
+  --secondary-foreground: #111827;
+
+  --muted: #f9fafb;
+  --muted-foreground: #6b7280;
+  --subtle-foreground: #94a3b8;
+
+  --sidebar: #ffffff;
+  --surface-elevated: #ffffff;
+  --overlay: rgba(15, 23, 42, 0.42);
+
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+
+  /* Semantic accents */
+  --success: #16a34a;
+  --success-soft: #dcfce7;
+  --success-strong: #166534;
+
+  --warning: #d97706;
+  --warning-soft: #fef3c7;
+  --warning-strong: #92400e;
+
+  --danger: #dc2626;
+  --danger-soft: #fee2e2;
+  --danger-strong: #991b1b;
+
+  --info: #0284c7;
+  --info-soft: #e0f2fe;
+  --info-strong: #075985;
+}
+
+/* ================= DARK (STOREFRONT) TOKENS ================= */
+
+.dark {
+  color-scheme: dark;
+
+  --background: #0f172a;
+  --foreground: #f8fafc;
+
+  --card: #111827;
+  --card-foreground: #f8fafc;
+
+  --border: #374151;
+  --border-strong: #4b5563;
+
+  --primary: #3b82f6;
+  --primary-hover: #2563eb;
+  --primary-soft: rgba(59, 130, 246, 0.14);
+  --primary-strong: #93c5fd;
+  --primary-foreground: #ffffff;
+
+  --secondary: #1f2937;
+  --secondary-foreground: #f8fafc;
+
+  --muted: #111827;
+  --muted-foreground: #9ca3af;
+  --subtle-foreground: #64748b;
+
+  --sidebar: #0f172a;
+  --surface-elevated: #111827;
+  --overlay: rgba(2, 6, 23, 0.62);
+
+  --destructive: #ef4444;
+  --destructive-foreground: #ffffff;
+
+  --success: #22c55e;
+  --success-soft: rgba(34, 197, 94, 0.14);
+  --success-strong: #4ade80;
+
+  --warning: #f59e0b;
+  --warning-soft: rgba(245, 158, 11, 0.14);
+  --warning-strong: #fbbf24;
+
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.14);
+  --danger-strong: #fca5a5;
+
+  --info: #38bdf8;
+  --info-soft: rgba(56, 189, 248, 0.14);
+  --info-strong: #7dd3fc;
+}
+
+/* ================= ADMIN LIGHT THEME ================= */
+
+.admin-theme {
+  color-scheme: light;
+
+  --background: #f6f7fb;
+  --foreground: #171923;
+
+  --card: #ffffff;
+  --card-foreground: #171923;
+
+  --border: #e8eaf0;
+  --border-strong: #dde1ea;
+
+  --primary: #4f46e5;
+  --primary-hover: #4338ca;
+  --primary-soft: #eef2ff;
+  --primary-strong: #4338ca;
+  --primary-foreground: #ffffff;
+
+  --secondary: #f1f3f9;
+  --secondary-foreground: #171923;
+
+  --muted: #f6f7fb;
+  --muted-foreground: #63718a;
+  --subtle-foreground: #94a3b8;
+
+  --sidebar: #ffffff;
+  --surface-elevated: #ffffff;
+  --overlay: rgba(15, 23, 42, 0.42);
+
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+
+  --success: #16a34a;
+  --success-soft: #dcfce7;
+  --success-strong: #166534;
+
+  --warning: #d97706;
+  --warning-soft: #fef3c7;
+  --warning-strong: #92400e;
+
+  --danger: #dc2626;
+  --danger-soft: #fee2e2;
+  --danger-strong: #991b1b;
+
+  --info: #0284c7;
+  --info-soft: #e0f2fe;
+  --info-strong: #075985;
+}
+
+/* ================= ADMIN DARK THEME ================= */
+
+.dark .admin-theme {
+  color-scheme: dark;
+
+  --background: #0b1120;
+  --foreground: #f1f5f9;
+
+  --card: #111827;
+  --card-foreground: #f8fafc;
+
+  --border: #263244;
+  --border-strong: #334155;
+
+  --primary: #6366f1;
+  --primary-hover: #4f46e5;
+  --primary-soft: rgba(99, 102, 241, 0.16);
+  --primary-strong: #a5b4fc;
+  --primary-foreground: #ffffff;
+
+  --secondary: #1e293b;
+  --secondary-foreground: #f8fafc;
+
+  --muted: #162034;
+  --muted-foreground: #94a3b8;
+  --subtle-foreground: #64748b;
+
+  --sidebar: #0f172a;
+  --surface-elevated: #111827;
+  --overlay: rgba(2, 6, 23, 0.62);
+
+  --destructive: #ef4444;
+  --destructive-foreground: #ffffff;
+
+  --success: #22c55e;
+  --success-soft: rgba(34, 197, 94, 0.14);
+  --success-strong: #4ade80;
+
+  --warning: #f59e0b;
+  --warning-soft: rgba(245, 158, 11, 0.14);
+  --warning-strong: #fbbf24;
+
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.14);
+  --danger-strong: #fca5a5;
+
+  --info: #38bdf8;
+  --info-soft: rgba(56, 189, 248, 0.14);
+  --info-strong: #7dd3fc;
+}
+
+/* ================= TAILWIND TOKEN BRIDGE ================= */
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-strong: var(--primary-strong);
+  --color-primary-foreground: var(--primary-foreground);
+
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle: var(--subtle-foreground);
+
+  --color-sidebar: var(--sidebar);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-overlay: var(--overlay);
+
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-success-strong: var(--success-strong);
+
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-strong: var(--warning-strong);
+
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-strong: var(--danger-strong);
+
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-info-strong: var(--info-strong);
+}
+
+@theme {
+  --font-sans: "Vazirmatn", sans-serif;
+}
+
+/* ================= BASE ================= */
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+/* ================= ADMIN SIDEBAR SCROLLBAR ================= */
+
+.admin-theme nav {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.admin-theme nav::-webkit-scrollbar {
+  width: 6px;
+}
+
+.admin-theme nav::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.admin-theme nav::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background-color: var(--border-strong);
+}
+
 /* Hide scrollbar while keeping scrolling functional */
 .scrollbar-hidden {
   -ms-overflow-style: none;
@@ -10,77 +308,7 @@
   display: none;
 }
 
-:root{
-	--background:#ffffff;
-	--foreground:#111827;
-
-	--card:#ffffff;
-	--card-foreground:#111827;
-
-	--border:#e5e7eb;
-
-	--primary:#2563eb;
-	--primary-foreground:#ffffff;
-
-	--secondary:#f3f4f6;
-	--secondary-foreground:#111827;
-
-	--muted:#f9fafb;
-	--muted-foreground:#6b7280;
-
-	--destructive:#dc2626;
-	--destructive-foreground:#ffffff;
-}
-
-.dark{
-	--background:#0f172a;
-	--foreground:#f8fafc;
-
-	--card:#111827;
-	--card-foreground:#f8fafc;
-
-	--border:#374151;
-
-	--primary:#3b82f6;
-	--primary-foreground:#ffffff;
-
-	--secondary:#1f2937;
-	--secondary-foreground:#f8fafc;
-
-	--muted:#111827;
-	--muted-foreground:#9ca3af;
-
-	--destructive:#ef4444;
-	--destructive-foreground:#ffffff;
-}
-
-@theme inline{
-	--color-background:var(--background);
-	--color-foreground:var(--foreground);
-	--color-card:var(--card);
-	--color-card-foreground:var(--card-foreground);
-	--color-border:var(--border);
-	--color-primary:var(--primary);
-	--color-primary-foreground:var(--primary-foreground);
-	--color-secondary:var(--secondary);
-	--color-secondary-foreground:var(--secondary-foreground);
-	--color-muted:var(--muted);
-	--color-muted-foreground:var(--muted-foreground);
-	--color-destructive:var(--destructive);
-	--color-destructive-foreground:var(--destructive-foreground);
-}
-
-body{
-	background:var(--background);
-	color:var(--foreground);
-}
-
-
-@import "tailwindcss";
-
-@theme {
-  --font-sans: "Vazirmatn", sans-serif;
-}
+/* ================= FORM NOTIFICATION ================= */
 
 @keyframes form-notification-in-out {
   0% {

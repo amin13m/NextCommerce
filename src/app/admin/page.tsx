@@ -1,18 +1,39 @@
-import { db } from "@/db"
-import { requireAdmin } from "../feature/auth/auth"
-import UploadForm from "../feature/media/components/uploadForm"
+import DashboardStats from "@/components/admin/DashboardStats"
+import SalesChart from "@/components/admin/SalesChart"
+import OrderStatus from "@/components/admin/OrderStatus"
+import RecentOrders from "@/components/admin/RecentOrders"
+import TopProducts from "@/components/admin/TopProducts"
 
+export default function AdminDashboardPage() {
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">
+          داشبورد
+        </h1>
 
-export default async function AdminPage() {
+        <p className="mt-2 text-sm text-muted-foreground">
+          نمای کلی عملکرد فروشگاه شما
+        </p>
+      </div>
 
-    const admin = await requireAdmin()
-    const media =  await db.query.media.findMany()
+      <DashboardStats />
 
-    return (<>
-        <h2>Admin Panel</h2>
-        <UploadForm></UploadForm>
-        <img src={`http://localhost:3000/`+media[0]?.url}></img>
-    
-    </>)
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <div className="xl:col-span-2">
+          <SalesChart />
+        </div>
 
+        <OrderStatus />
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <div className="xl:col-span-2">
+          <RecentOrders />
+        </div>
+
+        <TopProducts />
+      </div>
+    </div>
+  )
 }

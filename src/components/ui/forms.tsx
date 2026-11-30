@@ -99,13 +99,13 @@ export function FormMessage({
 	const variants={
 
 		error:
-			"border-destructive/20 bg-destructive/10 text-destructive",
+			"border-danger/20 bg-danger-soft text-danger-strong",
 
 		success:
-			"border-green-500/20 bg-green-500/10 text-green-700 dark:text-green-400",
+			"border-success/20 bg-success-soft text-success-strong",
 
 		info:
-			"border-primary/20 bg-primary/10 text-primary"
+			"border-primary/15 bg-primary-soft text-primary-strong"
 
 	}
 
@@ -144,13 +144,13 @@ export function FormNotification({
 	const variants={
 
 		error:
-			"border-destructive/20 bg-destructive/10 text-destructive",
+			"border-danger/20 bg-danger-soft text-danger-strong",
 
 		success:
-			"border-green-500/20 bg-green-500/10 text-green-700 dark:text-green-400",
+			"border-success/20 bg-success-soft text-success-strong",
 
 		info:
-			"border-primary/20 bg-primary/10 text-primary"
+			"border-primary/15 bg-primary-soft text-primary-strong"
 
 	}
 

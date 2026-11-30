@@ -43,19 +43,19 @@ interface ButtonProps
 const variants = {
 
 	primary:
-		"bg-primary text-primary-foreground hover:opacity-90",
+		"bg-primary text-primary-foreground hover:bg-primary-hover",
 
 	secondary:
 		"bg-secondary text-secondary-foreground hover:bg-secondary/80",
 
 	outline:
-		"border border-border bg-background hover:bg-muted",
+		"border border-border bg-card text-foreground hover:border-border-strong hover:bg-muted",
 
 	ghost:
 		"text-foreground hover:bg-muted",
 
 	destructive:
-		"bg-destructive text-destructive-foreground hover:opacity-90"
+		"bg-destructive text-destructive-foreground hover:bg-danger-strong"
 
 }
 
@@ -156,9 +156,9 @@ export function Button({
 
 				"relative inline-flex items-center justify-center gap-2 rounded-xl font-medium",
 
-				"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
+				"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
 
-				"disabled:pointer-events-none disabled:opacity-50",
+				"disabled:pointer-events-none disabled:opacity-50 disabled:shadow-none",
 
 				"select-none",
 
@@ -266,14 +266,14 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         {...props}
         aria-invalid={error}
         className={cn(
-          "h-12 w-full rounded-xl border bg-background px-4 text-base",
+          "h-12 w-full rounded-xl border bg-card px-4 text-base",
           "text-foreground placeholder:text-muted-foreground",
           "outline-none",
-          "disabled:cursor-not-allowed disabled:opacity-50",
+          "disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60",
           motion.input.focus,
           error
-            ? "border-destructive focus-visible:ring-destructive"
-            : "border-border",
+            ? "border-destructive focus:border-destructive focus:ring-destructive/25"
+            : "border-border-strong focus:border-primary focus:ring-primary/25",
           className
         )}
       />
@@ -347,16 +347,16 @@ export function Badge({
 	const variants = {
 
 		primary:
-			"bg-primary/10 text-primary",
+			"bg-primary-soft text-primary-strong",
 
 		success:
-			"bg-green-500/10 text-green-600 dark:text-green-400",
+			"bg-success-soft text-success-strong",
 
 		warning:
-			"bg-yellow-500/10 text-yellow-600 dark:text-yellow-400",
+			"bg-warning-soft text-warning-strong",
 
 		destructive:
-			"bg-destructive/10 text-destructive"
+			"bg-danger-soft text-danger-strong"
 
 	}
 

@@ -24,7 +24,7 @@ export const motion = {
 			"bg-[linear-gradient(var(--fill-color),var(--fill-color))] bg-[length:0%_100%] bg-right bg-no-repeat hover:bg-[length:100%_100%] transition-[background-size] duration-300 ease-out",
 
 		lift:
-			"transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-lg",
+			"transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md",
 
 		glow:
 			"transition-all duration-300 ease-out hover:shadow-[0_0_0_3px_rgba(37,99,235,0.12)]",
@@ -56,7 +56,7 @@ export const motion = {
 
 	input: {
 		focus:
-			"transition-all duration-200 ease-out focus:border-primary focus:ring-2 focus:ring-primary/20",
+			"transition-all duration-200 ease-out focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-offset-background",
 	},
 
 	icon: {

@@ -122,16 +122,16 @@ export function Alert({
 	const variants={
 
 		info:
-			"border border-primary/20 bg-primary/10 text-primary",
+			"border border-primary/15 bg-primary-soft text-primary-strong",
 
 		success:
-			"border border-green-500/20 bg-green-500/10 text-green-700 dark:text-green-400",
+			"border border-success/20 bg-success-soft text-success-strong",
 
 		warning:
-			"border border-yellow-500/20 bg-yellow-500/10 text-yellow-700 dark:text-yellow-400",
+			"border border-warning/20 bg-warning-soft text-warning-strong",
 
 		error:
-			"border border-destructive/20 bg-destructive/10 text-destructive"
+			"border border-danger/20 bg-danger-soft text-danger-strong"
 
 	}
 
