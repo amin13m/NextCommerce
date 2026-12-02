@@ -1,5 +1,9 @@
 "use server"
 
+import { revalidatePath } from "next/cache"
+
+import { requireAdmin } from "@/app/feature/auth/auth"
+
 import {
 	createCategoryService,
 	deleteCategoryService,
@@ -22,6 +26,8 @@ export async function createCategoryAction(
 	_prevState: CategoryActionState,
 	formData: FormData
 ): Promise<CategoryActionState> {
+	await requireAdmin()
+
 	try {
 		const input: CreateCategoryInput = {
 			name: String(
@@ -79,6 +85,9 @@ export async function createCategoryAction(
 			}
 		}
 
+		revalidatePath("/admin")
+		revalidatePath("/admin/categories")
+
 		return {
 			success: true,
 			message: "دسته‌بندی با موفقیت ایجاد شد.",
@@ -106,6 +115,8 @@ export async function updateCategoryAction(
 	_prevState: CategoryActionState,
 	formData: FormData
 ): Promise<CategoryActionState> {
+	await requireAdmin()
+
 	try {
 		const id = Number(
 			formData.get("id")
@@ -179,6 +190,10 @@ export async function updateCategoryAction(
 			}
 		}
 
+		revalidatePath("/admin")
+		revalidatePath("/admin/categories")
+		revalidatePath(`/admin/categories/${id}/edit`)
+
 		return {
 			success: true,
 			message:
@@ -206,6 +221,8 @@ export async function updateCategoryAction(
 export async function deleteCategoryAction(
 	id: number
 ): Promise<CategoryActionState> {
+	await requireAdmin()
+
 	try {
 		if (!Number.isInteger(id) || id <= 0) {
 			return {
@@ -224,6 +241,9 @@ export async function deleteCategoryAction(
 				message: result.message,
 			}
 		}
+
+		revalidatePath("/admin")
+		revalidatePath("/admin/categories")
 
 		return {
 			success: true,
@@ -251,6 +271,8 @@ export async function deleteCategoryAction(
 export async function getCategoryAction(
 	id: number
 ): Promise<CategoryActionState> {
+	await requireAdmin()
+
 	try {
 		if (!Number.isInteger(id) || id <= 0) {
 			return {
@@ -294,6 +316,8 @@ export async function getCategoryAction(
    ========================================================================== */
 
 export async function getCategoriesAction(): Promise<CategoryActionState> {
+	await requireAdmin()
+
 	try {
 		const categories =
 			await getCategoriesService()

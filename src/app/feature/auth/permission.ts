@@ -5,7 +5,7 @@ import { redirect } from "next/navigation"
 type User = InferSelectModel<typeof users>
 type Order = InferSelectModel<typeof orders>
 type Review = InferSelectModel<typeof reviews>
-export default function forbidden() {
+export default function forbidden(): never {
     redirect("/")
 }
 

@@ -86,3 +86,24 @@ export interface CategoryActionState {
 	category?: CategoryCardData
 	categories?: CategoryCardData[]
 }
+
+
+
+/* ==========================================================================
+   ADMIN
+   ========================================================================== */
+
+export interface AdminCategoryItem {
+	id: number
+	name: string
+	slug: string
+	image: string | null
+	parentId: number | null
+	parentName: string | null
+	description: string | null
+	sortOrder: number
+	isActive: boolean
+	seoTitle: string | null
+	seoDescription: string | null
+	productCount: number
+}

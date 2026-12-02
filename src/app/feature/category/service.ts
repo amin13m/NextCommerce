@@ -1,6 +1,8 @@
 import {
 	createCategoryRepository,
 	deleteCategoryRepository,
+	getAdminCategoriesRepository,
+	getAdminCategoryRepository,
 	getCategoriesRepository,
 	getCategoryByIdRepository,
 	getCategoryBySlugRepository,
@@ -15,6 +17,7 @@ import {
 } from "./slug"
 
 import type {
+	AdminCategoryItem,
 	Category,
 	CategoryCardData,
 	CategoryErrors,
@@ -198,7 +201,7 @@ export async function createCategoryService(
 
 
 		const existingName =
-			await getCategoriesRepository()
+			await getAdminCategoriesRepository()
 
 		const nameExists =
 			existingName.some(
@@ -216,6 +219,26 @@ export async function createCategoryService(
 						"name",
 						"این نام دسته‌بندی قبلاً استفاده شده است."
 					),
+			}
+		}
+
+
+		if (input.parentId !== undefined) {
+			const parentExists = existingName.some(
+				(category) => category.id === input.parentId
+			)
+
+			if (!parentExists) {
+				return {
+					success: false,
+					message:
+						"دسته‌بندی والد انتخاب‌شده وجود ندارد.",
+					errors:
+						createCategoryError(
+							"parentId",
+							"دسته‌بندی والد انتخاب‌شده وجود ندارد."
+						),
+				}
 			}
 		}
 
@@ -325,7 +348,7 @@ export async function updateCategoryService(
 
 
 		const categories =
-			await getCategoriesRepository()
+			await getAdminCategoriesRepository()
 
 		const duplicateName =
 			categories.some(
@@ -344,6 +367,67 @@ export async function updateCategoryService(
 						"name",
 						"این نام دسته‌بندی قبلاً استفاده شده است."
 					),
+			}
+		}
+
+
+		if (input.parentId !== undefined) {
+			if (input.parentId === id) {
+				return {
+					success: false,
+					message:
+						"دسته‌بندی نمی‌تواند والد خودش باشد.",
+					errors:
+						createCategoryError(
+							"parentId",
+							"دسته‌بندی نمی‌تواند والد خودش باشد."
+						),
+				}
+			}
+
+			const parentExists = categories.some(
+				(category) => category.id === input.parentId
+			)
+
+			if (!parentExists) {
+				return {
+					success: false,
+					message:
+						"دسته‌بندی والد انتخاب‌شده وجود ندارد.",
+					errors:
+						createCategoryError(
+							"parentId",
+							"دسته‌بندی والد انتخاب‌شده وجود ندارد."
+						),
+				}
+			}
+
+			const parentById = new Map(
+				categories.map((category) => [
+					category.id,
+					category.parentId,
+				])
+			)
+
+			let cursor: number | null = input.parentId
+			const visited = new Set<number>()
+
+			while (cursor !== null && !visited.has(cursor)) {
+				if (cursor === id) {
+					return {
+						success: false,
+						message:
+							"انتخاب این والد باعث ایجاد چرخه در ساختار دسته‌بندی می‌شود.",
+						errors:
+							createCategoryError(
+								"parentId",
+								"انتخاب این والد باعث ایجاد چرخه در ساختار دسته‌بندی می‌شود."
+							),
+					}
+				}
+
+				visited.add(cursor)
+				cursor = parentById.get(cursor) ?? null
 			}
 		}
 
@@ -479,6 +563,21 @@ export async function deleteCategoryService(
 			}
 		}
 
+		const allCategories =
+			await getAdminCategoriesRepository()
+
+		const hasChildren = allCategories.some(
+			(item) => item.parentId === id
+		)
+
+		if (hasChildren) {
+			return {
+				success: false,
+				message:
+					"ابتدا زیردسته‌های این دسته‌بندی را حذف یا جابه‌جا کنید.",
+			}
+		}
+
 
 		const deleted =
 			await deleteCategoryRepository(id)
@@ -590,4 +689,48 @@ export async function getPopularCategories(
 	limit = 100
 ) {
 	return getPopularCategoriesRepository(limit)
+}
+
+
+
+/* ==========================================================================
+   ADMIN — LIST
+   ========================================================================== */
+
+export async function getAdminCategoriesService(): Promise<
+	AdminCategoryItem[]
+> {
+	const rows = await getAdminCategoriesRepository()
+
+	return rows.map((row) => ({
+		...row,
+		isActive: Boolean(row.isActive),
+		productCount: Number(row.productCount),
+	}))
+}
+
+
+
+/* ==========================================================================
+   ADMIN — SINGLE
+   ========================================================================== */
+
+export async function getAdminCategoryService(
+	id: number
+): Promise<AdminCategoryItem | null> {
+	if (!Number.isInteger(id) || id <= 0) {
+		return null
+	}
+
+	const row = await getAdminCategoryRepository(id)
+
+	if (!row) {
+		return null
+	}
+
+	return {
+		...row,
+		isActive: Boolean(row.isActive),
+		productCount: Number(row.productCount),
+	}
 }

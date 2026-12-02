@@ -256,6 +256,94 @@ export async function getCategoryProductCountRepository(
 
 
 /* ==========================================================================
+   ADMIN — LIST
+   ========================================================================== */
+
+export async function getAdminCategoriesRepository() {
+	return db
+		.select({
+			id: categories.id,
+			name: categories.name,
+			slug: categories.slug,
+			image: categories.image,
+			parentId: categories.parentId,
+			parentName: sql<string | null>`(
+				SELECT parent.name
+				FROM categories parent
+				WHERE parent.id = ${categories.parentId}
+			)`,
+			description: categories.description,
+			sortOrder: categories.sortOrder,
+			isActive: categories.isActive,
+			seoTitle: categories.seoTitle,
+			seoDescription: categories.seoDescription,
+			productCount: sql<number>`(
+				SELECT COUNT(DISTINCT pc.product_id)
+				FROM product_categories pc
+				INNER JOIN products pr
+					ON pr.id = pc.product_id
+				WHERE pc.category_id = ${categories.id}
+					AND pr.deleted_at IS NULL
+			)`,
+		})
+		.from(categories)
+		.where(isNull(categories.deletedAt))
+		.orderBy(
+			asc(categories.sortOrder),
+			asc(categories.name)
+		)
+}
+
+
+
+/* ==========================================================================
+   ADMIN — SINGLE
+   ========================================================================== */
+
+export async function getAdminCategoryRepository(
+	id: number
+) {
+	const rows = await db
+		.select({
+			id: categories.id,
+			name: categories.name,
+			slug: categories.slug,
+			image: categories.image,
+			parentId: categories.parentId,
+			parentName: sql<string | null>`(
+				SELECT parent.name
+				FROM categories parent
+				WHERE parent.id = ${categories.parentId}
+			)`,
+			description: categories.description,
+			sortOrder: categories.sortOrder,
+			isActive: categories.isActive,
+			seoTitle: categories.seoTitle,
+			seoDescription: categories.seoDescription,
+			productCount: sql<number>`(
+				SELECT COUNT(DISTINCT pc.product_id)
+				FROM product_categories pc
+				INNER JOIN products pr
+					ON pr.id = pc.product_id
+				WHERE pc.category_id = ${categories.id}
+					AND pr.deleted_at IS NULL
+			)`,
+		})
+		.from(categories)
+		.where(
+			and(
+				eq(categories.id, id),
+				isNull(categories.deletedAt)
+			)
+		)
+		.limit(1)
+
+	return rows[0] ?? null
+}
+
+
+
+/* ==========================================================================
    UPDATE
    ========================================================================== */
 
@@ -284,17 +372,26 @@ export async function updateCategoryRepository(
 export async function deleteCategoryRepository(
 	id: number
 ) {
-	const [category] = await db
-		.update(categories)
-		.set({
-			isActive: false,
-			deletedAt: new Date(),
-			updatedAt: new Date(),
-		})
-		.where(eq(categories.id, id))
-		.returning()
+	return db.transaction((tx) => {
+		const category = tx
+			.update(categories)
+			.set({
+				isActive: false,
+				deletedAt: new Date(),
+				updatedAt: new Date(),
+			})
+			.where(eq(categories.id, id))
+			.returning()
+			.get()
 
-	return category
+		if (category) {
+			tx.delete(productCategories)
+				.where(eq(productCategories.categoryId, id))
+				.run()
+		}
+
+		return category
+	})
 }
 
 
