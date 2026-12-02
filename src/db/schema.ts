@@ -16,6 +16,7 @@ export const users = sqliteTable(
 
     name: text("name").notNull(),
     email: text("email").notNull().unique(),
+    phone: text("phone"),
     passwordHash: text("password_hash").notNull(),
 
     role: text("role", {
@@ -29,6 +30,10 @@ export const users = sqliteTable(
     isActive: integer("is_active", { mode: "boolean" })
       .notNull()
       .default(true),
+
+    avatarMediaId: integer("avatar_media_id").references(() => media.id, {
+      onDelete: "set null",
+    }),
 
     createdAt: integer("created_at", { mode: "timestamp" })
       .notNull()
@@ -69,6 +74,8 @@ export const addresses = sqliteTable("addresses", {
   isDefault: integer("is_default", { mode: "boolean" })
     .notNull()
     .default(false),
+
+  deletedAt: integer("deleted_at", { mode: "timestamp" }),
 })
 
 
@@ -364,13 +371,19 @@ export const wishlist = sqliteTable(
 )
 
 /* ================= CART ================= */
-export const carts = sqliteTable("carts", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const carts = sqliteTable(
+  "carts",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
 
-  userId: integer("user_id")
-    .notNull()
-    .references(() => users.id),
-})
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id),
+  },
+  (t) => ({
+    userUnique: uniqueIndex("carts_user_unique").on(t.userId),
+  })
+)
 
 export const cartItems = sqliteTable(
   "cart_items",
@@ -385,10 +398,22 @@ export const cartItems = sqliteTable(
       .notNull()
       .references(() => products.id),
 
+    variantId: integer("variant_id").references(() => productVariants.id, {
+      onDelete: "cascade",
+    }),
+
     quantity: integer("quantity").notNull().default(1),
   },
   (t) => ({
     cartIdx: index("cart_items_cart_idx").on(t.cartId),
+
+    baseUnique: uniqueIndex("cart_items_base_unique")
+      .on(t.cartId, t.productId)
+      .where(sql`${t.variantId} IS NULL`),
+
+    variantUnique: uniqueIndex("cart_items_variant_unique")
+      .on(t.cartId, t.productId, t.variantId)
+      .where(sql`${t.variantId} IS NOT NULL`),
   })
 )
 
@@ -408,6 +433,25 @@ export const orders = sqliteTable(
 
     total: integer("total").notNull().default(0),
 
+    shippingCity: text("shipping_city"),
+    shippingStreet: text("shipping_street"),
+    shippingPostalCode: text("shipping_postal_code"),
+
+    paymentMethod: text("payment_method", {
+      enum: ["cod", "online"],
+    })
+      .notNull()
+      .default("cod"),
+
+    /**
+     * True while the stock for this order is still held by the order.
+     * Cancellation restores stock only when this flag is set, which prevents
+     * legacy/seeded orders from being restocked twice.
+     */
+    stockReserved: integer("stock_reserved", { mode: "boolean" })
+      .notNull()
+      .default(false),
+
     status: text("status", {
       enum: [
         "pending",
@@ -418,6 +462,20 @@ export const orders = sqliteTable(
         "canceled",
       ],
     }).default("pending"),
+
+    /**
+     * Delivery is recorded by an administrator, while receipt confirmation is
+     * a separate customer event. Keeping them apart prevents "delivered" from
+     * being treated as proof that the customer received the parcel.
+     */
+    customerConfirmedAt: integer("customer_confirmed_at", {
+      mode: "timestamp",
+    }),
+
+    customerConfirmedBy: integer("customer_confirmed_by").references(
+      () => users.id,
+      { onDelete: "set null" }
+    ),
 
     createdAt: integer("created_at", { mode: "timestamp" })
       .default(sql`(unixepoch())`),
@@ -442,6 +500,10 @@ export const orderItems = sqliteTable(
       .notNull()
       .references(() => products.id),
 
+    variantId: integer("variant_id").references(() => productVariants.id, {
+      onDelete: "set null",
+    }),
+
     quantity: integer("quantity").notNull(),
 
     price: integer("price").notNull(),
@@ -452,23 +514,176 @@ export const orderItems = sqliteTable(
 )
 
 /* ================= PAYMENTS ================= */
-export const payments = sqliteTable("payments", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const payments = sqliteTable(
+  "payments",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
 
-  orderId: integer("order_id")
-    .notNull()
-    .references(() => orders.id),
+    orderId: integer("order_id")
+      .notNull()
+      .references(() => orders.id),
 
-  amount: integer("amount").notNull(),
+    amount: integer("amount").notNull(),
 
-  gateway: text("gateway").notNull(),
+    /**
+     * Provider identifier (for example "cod" or "mock"). Kept as `gateway`
+     * for backward compatibility with the existing payment data.
+     */
+    gateway: text("gateway").notNull(),
 
-  status: text("status", {
-    enum: ["pending", "success", "failed"],
-  }).default("pending"),
+    status: text("status", {
+      enum: [
+        "pending",
+        "success",
+        "failed",
+        "canceled",
+        "expired",
+        "refunded",
+      ],
+    }).default("pending"),
 
-  authority: text("authority"),
-})
+    /** Provider session reference / authority. */
+    authority: text("authority"),
+
+    /** Provider transaction id returned after a successful verification. */
+    transactionId: text("transaction_id"),
+
+    responseCode: text("response_code"),
+
+    /** JSON payload containing provider/session metadata (never secrets). */
+    metadata: text("metadata"),
+
+    expiresAt: integer("expires_at", { mode: "timestamp" }),
+    verifiedAt: integer("verified_at", { mode: "timestamp" }),
+    refundedAt: integer("refunded_at", { mode: "timestamp" }),
+
+    /**
+     * COD collection is a distinct, auditable event. Online payments never set
+     * these fields; they are verified by the provider instead.
+     */
+    collectedAt: integer("collected_at", { mode: "timestamp" }),
+    collectedBy: integer("collected_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => ({
+    orderIdx: index("payments_order_idx").on(t.orderId),
+    authorityUnique: uniqueIndex("payments_authority_unique").on(t.authority),
+  })
+)
+
+/* ================= PAYMENT EVENTS ================= */
+export const paymentEvents = sqliteTable(
+  "payment_events",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+
+    paymentId: integer("payment_id")
+      .notNull()
+      .references(() => payments.id, { onDelete: "cascade" }),
+
+    type: text("type").notNull(),
+    message: text("message"),
+    responseCode: text("response_code"),
+    metadata: text("metadata"),
+
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => ({
+    paymentIdx: index("payment_events_payment_idx").on(t.paymentId),
+  })
+)
+
+/* ================= ORDER STATUS HISTORY ================= */
+export const orderStatusHistory = sqliteTable(
+  "order_status_history",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+
+    orderId: integer("order_id")
+      .notNull()
+      .references(() => orders.id),
+
+    fromStatus: text("from_status"),
+    toStatus: text("to_status").notNull(),
+
+    /**
+     * Distinguishes real status transitions from customer receipt
+     * confirmations, which are separate events on an already delivered order.
+     */
+    eventType: text("event_type", {
+      enum: ["status_change", "customer_confirmation"],
+    })
+      .notNull()
+      .default("status_change"),
+
+    changedBy: integer("changed_by").references(() => users.id),
+    note: text("note"),
+
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => ({
+    orderIdx: index("order_status_history_order_idx").on(t.orderId),
+  })
+)
+
+/* ================= GUEST CART ================= */
+export const guestCarts = sqliteTable(
+  "guest_carts",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+
+    token: text("token").notNull().unique(),
+
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => ({
+    tokenUnique: uniqueIndex("guest_carts_token_unique").on(t.token),
+  })
+)
+
+export const guestCartItems = sqliteTable(
+  "guest_cart_items",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+
+    guestCartId: integer("guest_cart_id")
+      .notNull()
+      .references(() => guestCarts.id, { onDelete: "cascade" }),
+
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id),
+
+    variantId: integer("variant_id").references(() => productVariants.id, {
+      onDelete: "cascade",
+    }),
+
+    quantity: integer("quantity").notNull().default(1),
+  },
+  (t) => ({
+    cartIdx: index("guest_cart_items_cart_idx").on(t.guestCartId),
+
+    baseUnique: uniqueIndex("guest_cart_items_base_unique")
+      .on(t.guestCartId, t.productId)
+      .where(sql`${t.variantId} IS NULL`),
+
+    variantUnique: uniqueIndex("guest_cart_items_variant_unique")
+      .on(t.guestCartId, t.productId, t.variantId)
+      .where(sql`${t.variantId} IS NOT NULL`),
+  })
+)
+
 
 /* ================= COUPONS ================= */
 export const coupons = sqliteTable("coupons", {
@@ -518,6 +733,39 @@ export const adminLogs = sqliteTable("admin_logs", {
 
   description: text("description"),
 
+  /**
+   * JSON metadata for before/after values and other non-sensitive context.
+   * Never store passwords, tokens, session ids or payment verification hashes.
+   */
+  metadata: text("metadata"),
+
   createdAt: integer("created_at", { mode: "timestamp" })
     .default(sql`(unixepoch())`),
 })
+
+/* ================= ADMIN LOG CLEANUP EVIDENCE ================= */
+export const adminLogCleanups = sqliteTable(
+  "admin_log_cleanups",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+
+    adminId: integer("admin_id")
+      .notNull()
+      .references(() => users.id),
+
+    /** Logs strictly older than this instant were eligible for deletion. */
+    cutoffAt: integer("cutoff_at", { mode: "timestamp" }).notNull(),
+
+    deletedCount: integer("deleted_count").notNull().default(0),
+
+    note: text("note"),
+
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => ({
+    adminIdx: index("admin_log_cleanups_admin_idx").on(t.adminId),
+    createdIdx: index("admin_log_cleanups_created_idx").on(t.createdAt),
+  })
+)

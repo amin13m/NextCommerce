@@ -15,6 +15,34 @@
       "when": 1795893079162,
       "tag": "0001_icy_tomorrow_man",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796208349150,
+      "tag": "0002_customer_features",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796212248135,
+      "tag": "0003_remaining_features",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796216264773,
+      "tag": "0004_normal_scrambler",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796222262907,
+      "tag": "0005_normalize_cod_payments",
+      "breakpoints": true
     }
   ]
 }

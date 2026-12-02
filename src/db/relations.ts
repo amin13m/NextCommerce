@@ -25,10 +25,15 @@ import {
   adminLogs,
   productMedia,
   media,
+  orderStatusHistory,
+  paymentEvents,
+  guestCarts,
+  guestCartItems,
+  adminLogCleanups,
 } from "./schema"
 
 /* ================= USERS ================= */
-export const usersRelations = relations(users, ({ many }) => ({
+export const usersRelations = relations(users, ({ one, many }) => ({
   addresses: many(addresses),
   sessions: many(sessions),
   notifications: many(notifications),
@@ -40,6 +45,11 @@ export const usersRelations = relations(users, ({ many }) => ({
 
   adminLogs: many(adminLogs),
   couponUsages: many(couponUsages),
+
+  avatar: one(media, {
+    fields: [users.avatarMediaId],
+    references: [media.id],
+  }),
 }))
 
 /* ================= ADDRESSES ================= */
@@ -102,11 +112,13 @@ export const productMediaRelations=relations(productMedia,({one})=>({
 /* ================= PRODUCT VARIANTS ================= */
 export const productVariantsRelations = relations(
   productVariants,
-  ({ one }) => ({
+  ({ one, many }) => ({
     product: one(products, {
       fields: [productVariants.productId],
       references: [products.id],
     }),
+
+    cartItems: many(cartItems),
   })
 )
 
@@ -204,6 +216,11 @@ export const cartItemsRelations = relations(cartItems, ({ one }) => ({
     fields: [cartItems.productId],
     references: [products.id],
   }),
+
+  variant: one(productVariants, {
+    fields: [cartItems.variantId],
+    references: [productVariants.id],
+  }),
 }))
 
 /* ================= ORDERS ================= */
@@ -218,8 +235,14 @@ export const ordersRelations = relations(orders, ({ one, many }) => ({
     references: [addresses.id],
   }),
 
+  customerConfirmedByUser: one(users, {
+    fields: [orders.customerConfirmedBy],
+    references: [users.id],
+  }),
+
   items: many(orderItems),
   payment: many(payments),
+  statusHistory: many(orderStatusHistory),
 }))
 
 /* ================= ORDER ITEMS ================= */
@@ -236,12 +259,68 @@ export const orderItemsRelations = relations(orderItems, ({ one }) => ({
 }))
 
 /* ================= PAYMENTS ================= */
-export const paymentsRelations = relations(payments, ({ one }) => ({
+export const paymentsRelations = relations(payments, ({ one, many }) => ({
   order: one(orders, {
     fields: [payments.orderId],
     references: [orders.id],
   }),
+  collectedByUser: one(users, {
+    fields: [payments.collectedBy],
+    references: [users.id],
+  }),
+  events: many(paymentEvents),
 }))
+
+export const paymentEventsRelations = relations(
+  paymentEvents,
+  ({ one }) => ({
+    payment: one(payments, {
+      fields: [paymentEvents.paymentId],
+      references: [payments.id],
+    }),
+  })
+)
+
+/* ================= ORDER STATUS HISTORY ================= */
+export const orderStatusHistoryRelations = relations(
+  orderStatusHistory,
+  ({ one }) => ({
+    order: one(orders, {
+      fields: [orderStatusHistory.orderId],
+      references: [orders.id],
+    }),
+    changedByUser: one(users, {
+      fields: [orderStatusHistory.changedBy],
+      references: [users.id],
+    }),
+  })
+)
+
+/* ================= GUEST CART ================= */
+export const guestCartsRelations = relations(
+  guestCarts,
+  ({ many }) => ({
+    items: many(guestCartItems),
+  })
+)
+
+export const guestCartItemsRelations = relations(
+  guestCartItems,
+  ({ one }) => ({
+    cart: one(guestCarts, {
+      fields: [guestCartItems.guestCartId],
+      references: [guestCarts.id],
+    }),
+    product: one(products, {
+      fields: [guestCartItems.productId],
+      references: [products.id],
+    }),
+    variant: one(productVariants, {
+      fields: [guestCartItems.variantId],
+      references: [productVariants.id],
+    }),
+  })
+)
 
 /* ================= COUPONS ================= */
 export const couponsRelations = relations(coupons, ({ many }) => ({
@@ -281,3 +360,14 @@ export const adminLogsRelations = relations(adminLogs, ({ one }) => ({
     references: [users.id],
   }),
 }))
+
+/* ================= ADMIN LOG CLEANUPS ================= */
+export const adminLogCleanupsRelations = relations(
+  adminLogCleanups,
+  ({ one }) => ({
+    admin: one(users, {
+      fields: [adminLogCleanups.adminId],
+      references: [users.id],
+    }),
+  })
+)
