@@ -22,7 +22,7 @@ export default function UserDropdown({ user }: UserDropdownProps) {
       <DropdownMenu.Trigger asChild>
         <Button
           variant="ghost"
-          className="h-auto gap-3 rounded-xl p-1 hover:bg-muted pl-0"
+          className="h-auto gap-3 rounded-xl pr-1 hover:bg-muted pl-0"
         >
           <div className="hidden text-right sm:block">
             <p className="text-sm font-medium">{user.name}</p>

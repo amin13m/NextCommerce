@@ -27,7 +27,7 @@ export default async function ProductsDropdown(){
 
 			</button>
 
-			<div className="invisible absolute right-0 top-full z-50 w-[760px] translate-y-2 opacity-0 transition-all duration-200 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100">
+			<div className="invisible absolute right-0 top-full z-[99] w-[760px] translate-y-2 opacity-0 transition-all duration-200 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100">
 
 				<div className="mt-3 rounded-3xl border border-border bg-card p-6 shadow-xl">
 

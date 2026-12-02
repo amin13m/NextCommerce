@@ -3,27 +3,36 @@
 import { useState } from "react"
 import { ChevronDown, TrendingUp } from "lucide-react"
 
-const weeklyData = [
-  { day: "شنبه", value: 35 },
-  { day: "یکشنبه", value: 55 },
-  { day: "دوشنبه", value: 43 },
-  { day: "سه‌شنبه", value: 75 },
-  { day: "چهارشنبه", value: 60 },
-  { day: "پنجشنبه", value: 90 },
-  { day: "جمعه", value: 68 },
-]
+import type { DashboardTrendPoint } from "@/app/feature/dashboard/types"
+import { formatPrice } from "@/lib/format"
 
-const monthlyData = [
-  { day: "هفته ۱", value: 42 },
-  { day: "هفته ۲", value: 65 },
-  { day: "هفته ۳", value: 50 },
-  { day: "هفته ۴", value: 88 },
-]
+interface Props {
+  total: number
+  change: string
+  positive: boolean
+  weekly: DashboardTrendPoint[]
+  monthly: DashboardTrendPoint[]
+}
 
-export default function SalesChart() {
+function toBars(data: DashboardTrendPoint[]) {
+  const max = Math.max(...data.map((item) => item.value), 1)
+
+  return data.map((item) => ({
+    ...item,
+    height: item.value > 0 ? Math.max(6, Math.round((item.value / max) * 100)) : 0,
+  }))
+}
+
+export default function SalesChart({
+  total,
+  change,
+  positive,
+  weekly,
+  monthly,
+}: Props) {
   const [period, setPeriod] = useState("هفتگی")
 
-  const data = period === "هفتگی" ? weeklyData : monthlyData
+  const data = toBars(period === "هفتگی" ? weekly : monthly)
 
   return (
     <section className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
@@ -39,9 +48,13 @@ export default function SalesChart() {
         </div>
 
         <div className="flex items-center gap-3">
-          <span className="flex items-center gap-1 text-xs font-bold text-success-strong">
-            <TrendingUp size={15} />
-            ۱۸.۵٪
+          <span
+            className={`flex items-center gap-1 text-xs font-bold ${
+              positive ? "text-success-strong" : "text-danger-strong"
+            }`}
+          >
+            <TrendingUp size={15} className={positive ? "" : "rotate-180"} />
+            {change}
           </span>
 
           <div className="relative">
@@ -66,7 +79,7 @@ export default function SalesChart() {
       <div className="mt-8">
         <div className="flex items-baseline gap-2">
           <span className="text-3xl font-bold tracking-tight text-foreground">
-            ۱۲۸,۵۰۰,۰۰۰
+            {formatPrice(total)}
           </span>
 
           <span className="mb-1 text-xs text-muted-foreground">
@@ -91,21 +104,21 @@ export default function SalesChart() {
           </div>
 
           <div className="absolute inset-x-10 bottom-0 top-0 flex items-end justify-around">
-            {data.map((item) => (
+            {data.map((item, index) => (
               <div
-                key={item.day}
+                key={`${item.label}-${index}`}
                 className="flex h-full flex-1 flex-col items-center justify-end gap-3"
               >
                 <div
                   className="w-5 max-w-[30px] rounded-t-lg bg-primary transition-all duration-500 hover:bg-primary-hover sm:w-8"
                   style={{
-                    height: `${item.value}%`,
+                    height: `${item.height}%`,
                   }}
-                  title={`${item.value}%`}
+                  title={`${formatPrice(item.value)} تومان`}
                 />
 
                 <span className="whitespace-nowrap text-[10px] text-muted-foreground">
-                  {item.day}
+                  {item.label}
                 </span>
               </div>
             ))}

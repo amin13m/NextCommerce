@@ -1,31 +1,46 @@
-const statuses = [
-  {
-    label: "تحویل شده",
-    count: 845,
-    percent: 66,
-    color: "bg-success",
-  },
-  {
-    label: "در حال پردازش",
-    count: 245,
-    percent: 19,
-    color: "bg-primary",
-  },
-  {
-    label: "در انتظار پرداخت",
-    count: 124,
-    percent: 10,
-    color: "bg-warning",
-  },
-  {
-    label: "لغو شده",
-    count: 70,
-    percent: 5,
-    color: "bg-danger",
-  },
-]
+import type { DashboardStatus } from "@/app/feature/dashboard/types"
+import { formatNumber } from "@/lib/format"
 
-export default function OrderStatus() {
+const statusColors: Record<
+  DashboardStatus["key"],
+  { bar: string; variable: string }
+> = {
+  delivered: { bar: "bg-success", variable: "var(--success)" },
+  paid: { bar: "bg-success", variable: "var(--success)" },
+  processing: { bar: "bg-primary", variable: "var(--primary)" },
+  shipped: { bar: "bg-info", variable: "var(--info)" },
+  pending: { bar: "bg-warning", variable: "var(--warning)" },
+  canceled: { bar: "bg-danger", variable: "var(--danger)" },
+}
+
+function buildGradient(statuses: DashboardStatus[]): string {
+  let cursor = 0
+
+  const segments = statuses
+    .filter((status) => status.count > 0)
+    .map((status) => {
+      const start = cursor
+      cursor += status.percent
+
+      return `${statusColors[status.key].variable} ${start}% ${cursor}%`
+    })
+
+  if (cursor < 100) {
+    segments.push(`var(--muted) ${cursor}% 100%`)
+  }
+
+  return `conic-gradient(${segments.join(", ")})`
+}
+
+export default function OrderStatus({
+  statuses,
+  total,
+}: {
+  statuses: DashboardStatus[]
+  total: number
+}) {
+  const gradient = buildGradient(statuses)
+
   return (
     <section className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
       <h2 className="font-bold text-foreground">
@@ -39,15 +54,12 @@ export default function OrderStatus() {
       <div className="relative mx-auto mt-8 flex h-48 w-48 items-center justify-center rounded-full">
         <div
           className="absolute inset-0 rounded-full"
-          style={{
-            background:
-              "conic-gradient(var(--success) 0% 66%, var(--primary) 66% 85%, var(--warning) 85% 95%, var(--danger) 95% 100%)",
-          }}
+          style={{ background: gradient }}
         />
 
         <div className="absolute inset-5 flex flex-col items-center justify-center rounded-full bg-card">
           <span className="text-3xl font-bold tracking-tight text-foreground">
-            ۱,۲۸۴
+            {formatNumber(total)}
           </span>
 
           <span className="mt-1 text-xs text-muted-foreground">
@@ -58,23 +70,23 @@ export default function OrderStatus() {
 
       <div className="mt-8 space-y-5">
         {statuses.map((status) => (
-          <div key={status.label}>
+          <div key={status.key}>
             <div className="mb-2 flex items-center justify-between text-xs">
               <span className="text-muted-foreground">
                 {status.label}
               </span>
 
               <span className="font-semibold text-foreground">
-                {status.count.toLocaleString("fa-IR")}
+                {formatNumber(status.count)}
                 <span className="mr-2 text-muted-foreground">
-                  {status.percent}٪
+                  {formatNumber(status.percent)}٪
                 </span>
               </span>
             </div>
 
             <div className="h-2 overflow-hidden rounded-full bg-muted">
               <div
-                className={`h-full rounded-full ${status.color}`}
+                className={`h-full rounded-full ${statusColors[status.key].bar}`}
                 style={{ width: `${status.percent}%` }}
               />
             </div>

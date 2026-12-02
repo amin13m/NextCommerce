@@ -3,8 +3,16 @@ import SalesChart from "@/components/admin/SalesChart"
 import OrderStatus from "@/components/admin/OrderStatus"
 import RecentOrders from "@/components/admin/RecentOrders"
 import TopProducts from "@/components/admin/TopProducts"
+import LowStockPanel from "@/components/admin/LowStockPanel"
+import RecentCustomersPanel from "@/components/admin/RecentCustomersPanel"
 
-export default function AdminDashboardPage() {
+import { getDashboardData } from "@/app/feature/dashboard/service"
+
+export const dynamic = "force-dynamic"
+
+export default async function AdminDashboardPage() {
+  const data = await getDashboardData()
+
   return (
     <div className="space-y-6">
       <div>
@@ -17,22 +25,39 @@ export default function AdminDashboardPage() {
         </p>
       </div>
 
-      <DashboardStats />
+      <DashboardStats stats={data.stats} />
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <div className="xl:col-span-2">
-          <SalesChart />
+          <SalesChart
+            total={data.revenue.total}
+            change={data.revenue.change}
+            positive={data.revenue.positive}
+            weekly={data.revenue.weekly}
+            monthly={data.revenue.monthly}
+          />
         </div>
 
-        <OrderStatus />
+        <OrderStatus
+          statuses={data.statuses}
+          total={data.totalOrders}
+        />
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <div className="xl:col-span-2">
-          <RecentOrders />
+          <RecentOrders orders={data.recentOrders} />
         </div>
 
-        <TopProducts />
+        <TopProducts products={data.topProducts} />
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <div className="xl:col-span-2">
+          <LowStockPanel products={data.lowStock} />
+        </div>
+
+        <RecentCustomersPanel customers={data.recentCustomers} />
       </div>
     </div>
   )

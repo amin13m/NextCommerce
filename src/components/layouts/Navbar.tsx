@@ -9,6 +9,7 @@ import MobileNavbarSearch from "./navbar/MobileNavbarSearch"
 import { Button } from "@/components/ui"
 import { getCurrentUser } from "@/app/feature/auth/auth"
 import ProductsDropdown from "./navbar/BrandsDropdown"
+import ThemeToggle from "@/components/common/ThemeToggle"
 
 export default async function Navbar() {
   const user = await getCurrentUser()
@@ -29,6 +30,9 @@ export default async function Navbar() {
             >
               Store
             </Link>
+            
+
+              <ThemeToggle />
 
             <nav className="hidden items-center gap-6 p-4 lg:flex">
               <ProductsDropdown />

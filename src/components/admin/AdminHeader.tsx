@@ -2,6 +2,8 @@
 
 import { useState, useSyncExternalStore } from "react"
 
+import Link from "next/link"
+
 import {
   Menu,
   Search,
@@ -13,6 +15,13 @@ import {
 
 interface Props {
   onMenuClick: () => void
+  pendingOrders: number
+  lowStockCount: number
+  outOfStockCount: number
+  user: {
+    name: string
+    role: string
+  }
 }
 
 function subscribeToTheme(callback: () => void) {
@@ -37,8 +46,12 @@ function getServerThemeSnapshot() {
 const iconButton =
   "rounded-xl p-2.5 text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 focus-visible:ring-offset-2 focus-visible:ring-offset-card"
 
-export default function AdminHeader({
+export function AdminHeader({
   onMenuClick,
+  pendingOrders,
+  lowStockCount,
+  outOfStockCount,
+  user,
 }: Props) {
   const dark = useSyncExternalStore(
     subscribeToTheme,
@@ -46,6 +59,23 @@ export default function AdminHeader({
     getServerThemeSnapshot
   )
   const [showNotifications, setShowNotifications] = useState(false)
+
+  const notifications = [
+    pendingOrders > 0
+      ? {
+          id: "orders",
+          text: `${pendingOrders.toLocaleString("fa-IR")} سفارش در انتظار پردازش است.`,
+          href: "/admin/orders?status=pending",
+        }
+      : null,
+    lowStockCount + outOfStockCount > 0
+      ? {
+          id: "stock",
+          text: `${lowStockCount.toLocaleString("fa-IR")} محصول کم‌موجود و ${outOfStockCount.toLocaleString("fa-IR")} محصول ناموجود است.`,
+          href: "/admin/inventory",
+        }
+      : null,
+  ].filter((item): item is NonNullable<typeof item> => item !== null)
 
   function toggleTheme() {
     document.documentElement.classList.toggle("dark")
@@ -81,14 +111,14 @@ export default function AdminHeader({
       </div>
 
       <div className="flex items-center gap-1 sm:gap-2">
-        <button
+{/*        <button
           onClick={toggleTheme}
           aria-label="تغییر تم"
           aria-pressed={dark}
           className={iconButton}
         >
           {dark ? <Sun size={19} /> : <Moon size={19} />}
-        </button>
+        </button>*/}
 
         <div className="relative">
           <button
@@ -99,7 +129,9 @@ export default function AdminHeader({
           >
             <Bell size={20} />
 
-            <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-danger ring-2 ring-card" />
+            {notifications.length > 0 && (
+              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-danger ring-2 ring-card" />
+            )}
           </button>
 
           {showNotifications && (
@@ -109,13 +141,22 @@ export default function AdminHeader({
               </p>
 
               <div className="mt-3 space-y-2 text-sm">
-                <p className="rounded-xl border border-border bg-muted/60 p-3 text-muted-foreground">
-                  ۳ سفارش جدید ثبت شده است.
-                </p>
+                {notifications.length === 0 && (
+                  <p className="rounded-xl border border-border bg-muted/60 p-3 text-muted-foreground">
+                    اعلان جدیدی وجود ندارد.
+                  </p>
+                )}
 
-                <p className="rounded-xl border border-border bg-muted/60 p-3 text-muted-foreground">
-                  موجودی یک محصول رو به اتمام است.
-                </p>
+                {notifications.map((notification) => (
+                  <Link
+                    key={notification.id}
+                    href={notification.href}
+                    onClick={() => setShowNotifications(false)}
+                    className="block rounded-xl border border-border bg-muted/60 p-3 text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+                  >
+                    {notification.text}
+                  </Link>
+                ))}
               </div>
             </div>
           )}
@@ -123,14 +164,17 @@ export default function AdminHeader({
 
         <div className="mx-1 hidden h-8 w-px bg-border sm:block" />
 
-        <button className="flex items-center gap-2 rounded-xl p-1 transition-colors duration-150 hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35">
+        <Link
+          href="/admin/customers"
+          className="flex items-center gap-2 rounded-xl p-1 transition-colors duration-150 hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+        >
           <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary-soft font-bold text-primary-strong ring-1 ring-inset ring-primary/10">
-            م
+            {user.name.charAt(0)}
           </div>
 
           <div className="hidden text-right sm:block">
             <p className="text-sm font-bold text-foreground">
-              مدیر فروشگاه
+              {user.name}
             </p>
 
             <p className="mt-1 text-[11px] text-muted-foreground">
@@ -142,7 +186,7 @@ export default function AdminHeader({
             size={16}
             className="hidden text-muted-foreground sm:block"
           />
-        </button>
+        </Link>
       </div>
     </header>
   )

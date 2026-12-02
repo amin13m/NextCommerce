@@ -17,7 +17,11 @@ import {
   X,
   Store,
   LogOut,
+  Boxes,
+  Award,
 } from "lucide-react"
+
+import { UserLogout } from "@/app/feature/auth/actions/logout"
 
 const navigation = [
   {
@@ -32,7 +36,7 @@ const navigation = [
         label: "سفارش‌ها",
         href: "/admin/orders",
         icon: ShoppingBag,
-        badge: "12",
+        badgeKey: "orders" as const,
       },
       {
         label: "محصولات",
@@ -45,9 +49,20 @@ const navigation = [
         icon: Tags,
       },
       {
+        label: "برندها",
+        href: "/admin/brands",
+        icon: Award,
+      },
+      {
         label: "مشتریان",
         href: "/admin/customers",
         icon: Users,
+      },
+      {
+        label: "موجودی",
+        href: "/admin/inventory",
+        icon: Boxes,
+        badgeKey: "inventory" as const,
       },
     ],
   },
@@ -68,7 +83,6 @@ const navigation = [
         label: "پیام‌ها",
         href: "/admin/messages",
         icon: MessageSquare,
-        badge: "3",
       },
     ],
   },
@@ -87,13 +101,33 @@ const navigation = [
 interface Props {
   open: boolean
   onClose: () => void
+  pendingOrders: number
+  lowStockCount: number
+  user: {
+    name: string
+    role: string
+  }
 }
 
-export default function AdminSidebar({
+const roleLabels: Record<string, string> = {
+  super_admin: "مدیر کل",
+  admin: "مدیر",
+  user: "کاربر",
+}
+
+export  function AdminSidebar({
   open,
   onClose,
+  pendingOrders,
+  lowStockCount,
+  user,
 }: Props) {
   const pathname = usePathname()
+
+  const badges: Record<"orders" | "inventory", number> = {
+    orders: pendingOrders,
+    inventory: lowStockCount,
+  }
 
   return (
     <aside
@@ -145,6 +179,10 @@ export default function AdminSidebar({
                     : pathname === item.href ||
                       pathname.startsWith(`${item.href}/`)
 
+                const badgeKey = "badgeKey" in item ? item.badgeKey : undefined
+                const badgeValue =
+                  badgeKey ? badges[badgeKey] : 0
+
                 return (
                   <Link
                     key={item.href}
@@ -170,9 +208,9 @@ export default function AdminSidebar({
                       {item.label}
                     </span>
 
-                    {item.badge ? (
+                    {badgeValue > 0 ? (
                       <span className="rounded-lg bg-danger-soft px-2 py-0.5 text-[10px] font-bold text-danger-strong">
-                        {item.badge}
+                        {badgeValue.toLocaleString("fa-IR")}
                       </span>
                     ) : (
                       active && (
@@ -193,24 +231,27 @@ export default function AdminSidebar({
       <div className="shrink-0 border-t border-border p-4">
         <div className="flex items-center gap-3 rounded-xl border border-border bg-muted/60 p-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-soft font-bold text-primary-strong ring-1 ring-inset ring-primary/10">
-            م
+            {user.name.charAt(0)}
           </div>
 
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-bold text-foreground">
-              مدیر فروشگاه
+              {user.name}
             </p>
             <p className="mt-1 text-[11px] text-muted-foreground">
-              مدیر کل
+              {roleLabels[user.role] ?? user.role}
             </p>
           </div>
 
-          <button
-            aria-label="خروج"
-            className="rounded-lg p-1.5 text-muted-foreground transition-colors duration-150 hover:bg-danger-soft hover:text-danger-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
-          >
-            <LogOut size={18} />
-          </button>
+          <form action={UserLogout}>
+            <button
+              type="submit"
+              aria-label="خروج"
+              className="rounded-lg p-1.5 text-muted-foreground transition-colors duration-150 hover:bg-danger-soft hover:text-danger-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+            >
+              <LogOut size={18} />
+            </button>
+          </form>
         </div>
       </div>
     </aside>

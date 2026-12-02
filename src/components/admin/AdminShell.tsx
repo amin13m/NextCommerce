@@ -1,14 +1,27 @@
 "use client"
 
 import { useState } from "react"
-import AdminSidebar from "./AdminSidebar"
-import AdminHeader from "./AdminHeader"
+import {AdminSidebar} from "./AdminSidebar"
+import {AdminHeader} from "./AdminHeader"
+
+interface Props {
+  children: React.ReactNode
+  pendingOrders: number
+  lowStockCount: number
+  outOfStockCount: number
+  user: {
+    name: string
+    role: string
+  }
+}
 
 export default function AdminShell({
   children,
-}: {
-  children: React.ReactNode
-}) {
+  pendingOrders,
+  lowStockCount,
+  outOfStockCount,
+  user,
+}: Props) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
   return (
@@ -16,6 +29,9 @@ export default function AdminShell({
       <AdminSidebar
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
+        pendingOrders={pendingOrders}
+        lowStockCount={lowStockCount}
+        user={user}
       />
 
       {sidebarOpen && (
@@ -27,7 +43,13 @@ export default function AdminShell({
       )}
 
       <div className="min-h-screen lg:mr-[270px]">
-        <AdminHeader onMenuClick={() => setSidebarOpen(true)} />
+        <AdminHeader
+          onMenuClick={() => setSidebarOpen(true)}
+          pendingOrders={pendingOrders}
+          lowStockCount={lowStockCount}
+          outOfStockCount={outOfStockCount}
+          user={user}
+        />
 
         <main className="p-4 sm:p-6 lg:p-8">
           <div className="mx-auto max-w-[1600px]">
