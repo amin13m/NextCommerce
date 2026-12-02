@@ -1,7 +1,10 @@
 "use server"
 
-import { login } from "../service"
+import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
+
+import { safeInternalPath } from "@/lib/safe-redirect"
+import { login } from "../service"
 
 export type LoginState={
 	error?:string
@@ -25,6 +28,7 @@ export async function UserLogin(
 		}
 	}
 
-	redirect("/")
-}
+	revalidatePath("/", "layout")
 
+	redirect(safeInternalPath(formData.get("next"), "/"))
+}

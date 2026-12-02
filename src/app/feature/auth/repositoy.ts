@@ -1,12 +1,26 @@
 import { db } from "@/db"
-import { sessions, users } from "@/db/schema"
-import { eq } from "drizzle-orm"
+import { media, sessions, users } from "@/db/schema"
+import { and, eq, ne } from "drizzle-orm"
 
 
 export const findUserById = async(id :number)=>
-    await db.query.users.findFirst({
-        where:(user,{eq})=> eq(user.id , id)
-    })
+    await db
+        .select({
+            id: users.id,
+            name: users.name,
+            email: users.email,
+            phone: users.phone,
+            role: users.role,
+            wallet: users.wallet,
+            isActive: users.isActive,
+            avatarUrl: media.url,
+            createdAt: users.createdAt,
+        })
+        .from(users)
+        .leftJoin(media, eq(media.id, users.avatarMediaId))
+        .where(eq(users.id, id))
+        .limit(1)
+        .then((rows) => rows[0] ?? null)
 
 
 export const findUserByEmail = async(email :string)=>
@@ -54,20 +68,48 @@ export const deleteSession= async (sessionsId:string)=>
     .where(eq(sessions.sessionId , sessionsId))
 
 
+export const deleteOtherSessions = async (
+    userId: number,
+    currentSessionId: string
+) =>
+    db
+        .delete(sessions)
+        .where(
+            and(
+                eq(sessions.userId, userId),
+                ne(sessions.sessionId, currentSessionId)
+            )
+        )
+
+
 
 export const upDateUser = async (data:Partial<{
     id : number,
     name:string,
     email:string,
+    phone:string | null,
     passwordHash:string,
     wallet:number
 }>)=>{
-    const setData = {
-        name:data.name,
-        email:data.email,
-        passwordHash:data.passwordHash,
-        wallet:data.wallet
-    }
+    if (!data.id) return undefined
 
-    return data.id && await db.update(users).set(setData).where(eq(users.id , data.id)).returning()
+    const setData: Partial<{
+        name: string
+        email: string
+        phone: string | null
+        passwordHash: string
+        wallet: number
+    }> = {}
+
+    if (data.name !== undefined) setData.name = data.name
+    if (data.email !== undefined) setData.email = data.email
+    if (data.phone !== undefined) setData.phone = data.phone
+    if (data.passwordHash !== undefined) setData.passwordHash = data.passwordHash
+    if (data.wallet !== undefined) setData.wallet = data.wallet
+
+    return await db
+        .update(users)
+        .set(setData)
+        .where(eq(users.id, data.id))
+        .returning()
 }

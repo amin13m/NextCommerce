@@ -12,12 +12,11 @@ import {
 	FormMessage,
 } from "@/components/ui"
 
-import { UserRegister } from "../../actions/register"
+import { UserRegister, type RegisterState } from "../../actions/register"
 
 
 
-const initialState = {
-	success: false,
+const initialState: RegisterState = {
 	error: ""
 }
 
@@ -30,7 +29,7 @@ export default function RegisterForm() {
 		action,
 		isPending
 	] = useActionState(
-		UserRegister as any,
+		UserRegister,
 		initialState
 	)
 

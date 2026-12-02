@@ -30,7 +30,7 @@ export default async function UserMenu(){
 				</p>
 			</div>
 			<Link href="/profile">
-                <UserAvatar name={user.name}/>
+                <UserAvatar name={user.name} avatarUrl={user.avatarUrl}/>
             </Link>
 		</div>
 	)

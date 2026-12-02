@@ -1,13 +1,65 @@
 
-import { createSession, createUser, deleteSession, findSessionWithUser, findUserByEmail, upDateUser } from "./repositoy";
+import { createSession, createUser, deleteOtherSessions, deleteSession, findSessionWithUser, findUserByEmail, upDateUser } from "./repositoy";
 import { hashPassword, verifyPassword } from "./password";
 import { getSessionExpiry, getSessionId } from "./session";
 import { loginUserSchema, passwordSchema, registerUserSchema } from "./schema";
 import { cookies } from "next/headers";
+import { clearGuestCartCookie, readGuestCartToken } from "@/app/feature/cart/guest";
+import { mergeGuestCartIntoUser } from "@/app/feature/cart/service";
+import type { SafeUser } from "./types";
+
+const authFailureMessage = "ایمیل یا رمز عبور اشتباه است."
+
+function sessionCookieOptions() {
+    return {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax" as const,
+        path: "/",
+        maxAge: 60 * 60 * 24 * 7
+    }
+}
+
+function toSafeUser(user: {
+    id: number
+    name: string
+    email: string
+    phone: string | null
+    role: "super_admin" | "admin" | "user"
+    wallet: number
+    isActive: boolean
+    avatarUrl?: string | null
+    createdAt: Date
+}): SafeUser {
+    return {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        role: user.role,
+        wallet: user.wallet,
+        isActive: user.isActive,
+        avatarUrl: user.avatarUrl ?? null,
+        createdAt: user.createdAt
+    }
+}
 
 
+/**
+ * Moves an anonymous cart onto the freshly authenticated account. Failures are
+ * non-fatal: the login must still succeed and the guest cart cookie remains.
+ */
+async function attachGuestCart(userId: number) {
+    try {
+        const token = await readGuestCartToken()
+        if (!token) return
 
-
+        await mergeGuestCartIntoUser(userId, token)
+        await clearGuestCartCookie()
+    } catch {
+        // Ignore merge issues; the customer can retry from the cart page.
+    }
+}
 
 export async function register(input:unknown) {
     const res = registerUserSchema.safeParse(input)
@@ -16,7 +68,7 @@ export async function register(input:unknown) {
     const data = res.data
 
     const existingUser = await findUserByEmail(data.email)
-    if(existingUser) return {success :false , massage : "email already exists"}
+    if(existingUser) return {success :false , massage : "این ایمیل قبلاً ثبت شده است."}
 
     const passwordHash = await hashPassword(data.password)
     const user = (await createUser({
@@ -28,22 +80,17 @@ export async function register(input:unknown) {
     const sessionId = getSessionId()
     const expiresAt = getSessionExpiry()
 
-    const sessionRes = await createSession({
-        sessionId:sessionId,
-        userId: user.id ,
+    await createSession({
+        sessionId,
+        userId: user.id,
         expiresAt
-    }) as unknown
-
-    (await cookies()).set("session_id",sessionId as string,{
-            httpOnly: true,
-            secure: false,
-            // in production set true    but in dev set false  so the http can send cookie
-            sameSite: "lax",
-            path: "/",
-            maxAge: 60 * 60 * 24 * 7 // 7 days
     })
 
-    return {success :true , sessionId , user}
+    ;(await cookies()).set("session_id", sessionId, sessionCookieOptions())
+
+    await attachGuestCart(user.id)
+
+    return {success :true , sessionId , user: toSafeUser(user)}
 }
 
 
@@ -56,37 +103,40 @@ export async function login(input:unknown) {
     const data = res.data
 
     const existingUser = await findUserByEmail(data.email)
-    if(!existingUser) return {success :false , massage : "email does't exists. register first."}
+
+    /**
+     * Use one generic message for every failure mode so the form cannot be
+     * used to enumerate registered email addresses.
+     */
+    if(!existingUser) return {success :false , massage : authFailureMessage}
+
+    if(!existingUser.isActive) {
+        return {success :false , massage : "حساب کاربری شما غیرفعال شده است. با پشتیبانی تماس بگیرید."}
+    }
 
     const validPassword = await verifyPassword(existingUser.passwordHash, data.password)
 
-    if(!validPassword) return {success :false , massage : "wrong password."}
+    if(!validPassword) return {success :false , massage : authFailureMessage}
 
     const sessionId = getSessionId()
     const expiresAt = getSessionExpiry()
 
-    const sessionRes = await createSession({
+    await createSession({
         sessionId,
-        userId: existingUser.id ,
+        userId: existingUser.id,
         expiresAt
-    }) as unknown
-
-    (await cookies()).set("session_id",sessionId as string,{
-            httpOnly: true,
-            secure: false,
-            // in production set true    but in dev set false  so the http can send cookie
-            sameSite: "lax",
-            path: "/",
-            maxAge: 60 * 60 * 24 * 7 // 7 days
     })
 
-    return {success :true , sessionId , existingUser}
+    ;(await cookies()).set("session_id", sessionId, sessionCookieOptions())
+
+    await attachGuestCart(existingUser.id)
+
+    return {success :true , sessionId , user: toSafeUser(existingUser)}
 }
 
 
 export async function logout(sessionId :string) {
-    
-    await deleteSession
+    await deleteSession(sessionId)
 
     return {success :true }
 }
@@ -97,23 +147,31 @@ export async function changePassword( currentPassword :string , newPassword :str
     const sessionId = (await cookies()).get("session_id")?.value
     if(!sessionId) return {success :false , massage : "session_id not found."}
     const session = await findSessionWithUser(sessionId)
-    if(!session) return {success :false , massage : "session not found."}
-    
+    if(!session || !session.user) return {success :false , massage : "نشست شما معتبر نیست. دوباره وارد شوید."}
+
+    if(!session.user.isActive) {
+        await deleteSession(sessionId)
+        return {success :false , massage : "حساب کاربری شما غیرفعال شده است."}
+    }
+
     const validPassword = await verifyPassword(session.user.passwordHash, currentPassword)
-    if(!validPassword) return {success :false , massage : "wrong current password."}
+    if(!validPassword) return {success :false , massage : "رمز عبور فعلی اشتباه است."}
 
-    if (newPassword !=confirm) return {success :false , massage : "new passwords do not match."}
+    if (newPassword !== confirm) return {success :false , massage : "رمز عبور جدید و تأیید آن یکسان نیستند."}
 
-    let res = passwordSchema.safeParse(newPassword)
+    const res = passwordSchema.safeParse(newPassword)
     if(!res.success) return{success :false , errors: res.error.flatten()}
 
-    const ParsedNewPassword = res.data
+    const newPasswordHash = await hashPassword(res.data)
+    if(!newPasswordHash) return {success :false , massage : "تغییر رمز عبور انجام نشد."}
 
-    const newPasswordHash = await hashPassword(ParsedNewPassword) 
-    if(!newPasswordHash) return {success :false , massage : "password hash failed."}
+    const newUserInfo = await upDateUser({id: session.user.id, passwordHash: newPasswordHash})
+    if(!newUserInfo || newUserInfo.length === 0) return {success :false , massage : "کاربر پیدا نشد."}
 
-    const newUserInfo = await upDateUser({id : session.user?.id , passwordHash : newPasswordHash})
-    if(!newUserInfo) return {success :false , massage : "user not found."}
+    /**
+     * Keep the current session and revoke every other session for this user.
+     */
+    await deleteOtherSessions(session.user.id, sessionId)
 
-    return {success :true , massage : "password changed successfully" }
-}    
+    return {success :true , massage : "رمز عبور با موفقیت تغییر کرد." }
+}

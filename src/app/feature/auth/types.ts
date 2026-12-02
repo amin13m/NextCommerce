@@ -7,6 +7,22 @@ import { InferSelectModel } from "drizzle-orm";
 export type UserType = InferSelectModel<typeof users>
 export type SessionType = InferSelectModel<typeof sessions>
 
+/**
+ * User data that is safe to pass to Client Components and RSC payloads.
+ * Never include passwordHash or other authentication secrets here.
+ */
+export type SafeUser = {
+  id: number
+  name: string
+  email: string
+  phone: string | null
+  role: "super_admin" | "admin" | "user"
+  wallet: number
+  isActive: boolean
+  avatarUrl: string | null
+  createdAt: Date
+}
+
 
 export type RegisterInput={
   name:string;

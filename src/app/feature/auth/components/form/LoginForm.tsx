@@ -9,7 +9,6 @@ import {
 	Button,
 	Input,
 	FormField,
-	Badge,
 	FormMessage,
 } from "@/components/ui"
 
@@ -23,7 +22,13 @@ const initialState = {
 
 
 
-export default function LoginForm() {
+interface LoginFormProps {
+	nextPath?: string
+}
+
+export default function LoginForm({
+	nextPath,
+}: LoginFormProps) {
 
 	const [
 		state,
@@ -47,6 +52,13 @@ export default function LoginForm() {
 				action={action}
 				className="space-y-5"
 			>
+				{nextPath && (
+					<input
+						type="hidden"
+						name="next"
+						value={nextPath}
+					/>
+				)}
 
 
 				<FormField

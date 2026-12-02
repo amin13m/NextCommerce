@@ -32,6 +32,7 @@ export default async function UserProfile() {
 
 					<UserAvatar
 						name={user.name}
+						avatarUrl={user.avatarUrl}
 					/>
 
 

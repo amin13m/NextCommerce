@@ -1,11 +1,15 @@
 import LoginForm from "../../feature/auth/components/form/LoginForm";
 
+interface LoginPageProps {
+  searchParams: Promise<{
+    next?: string
+  }>
+}
 
-export default async function Home() {
+export default async function LoginPage({
+  searchParams,
+}: LoginPageProps) {
+  const params = await searchParams
 
-  return (
-    
-      <LoginForm></LoginForm>
-    
-  );
+  return <LoginForm nextPath={params.next} />
 }

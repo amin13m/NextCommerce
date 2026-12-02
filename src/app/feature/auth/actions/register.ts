@@ -1,7 +1,7 @@
 'use server'
 
 import { register } from "../service"
-import { cookies } from "next/headers"
+import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 
 export type RegisterState={
@@ -16,27 +16,36 @@ export async function UserRegister(prevState: RegisterState ,formData:FormData) 
     }
     const res = await register(input)
 
-    console.log(res)
     if(!res.success) 
         if ("errors" in res ){
             return({error:getFirstError(res.errors)})
         }else
             return {error:res.massage ?? "خطا در ثبت نام"}
 
+    revalidatePath("/", "layout")
     redirect("/")
-    return res
-
 }
 
 
 
-function getFirstError(errors:any){
-	if(errors?.fieldErrors){
-		for(const key of Object.keys(errors.fieldErrors)){
-			const message=errors.fieldErrors[key]?.[0]
-			if(message) return message
+function getFirstError(errors: unknown) {
+	if (
+		typeof errors === "object" &&
+		errors !== null &&
+		"fieldErrors" in errors
+	) {
+		const fieldErrors = (errors as {
+			fieldErrors?: Record<string, string[] | undefined>
+		}).fieldErrors
+
+		if (fieldErrors) {
+			for (const key of Object.keys(fieldErrors)) {
+				const message = fieldErrors[key]?.[0]
+				if (message) return message
+			}
 		}
 	}
+
 	return "اطلاعات وارد شده معتبر نیست"
 }
 
