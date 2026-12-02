@@ -3,7 +3,10 @@ import { db } from "@/db";
 import { products } from "@/db/schema";
 import { eq } from "drizzle-orm";
 
-export async function generateUniqueSlug(name:string):Promise<string>{
+export async function generateUniqueSlug(
+  name:string,
+  excludeId?:number
+):Promise<string>{
   const baseSlug=
     slugify(name,{
       lower:true,
@@ -20,7 +23,7 @@ export async function generateUniqueSlug(name:string):Promise<string>{
       columns:{id:true}
     });
 
-    if(!existing) return slug;
+    if(!existing || existing.id===excludeId) return slug;
 
     slug=`${baseSlug}-${counter}`;
     counter++;

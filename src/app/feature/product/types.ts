@@ -256,4 +256,107 @@ export interface ProductListResult {
 
 
 
+/* ==========================================================================
+   ADMIN PRODUCT LIST
+   ========================================================================== */
+
+export type AdminProductStatus = "draft" | "active" | "archived"
+
+export type AdminProductStockFilter = "all" | "in" | "low" | "out"
+
+export type AdminProductSortField =
+  | "createdAt"
+  | "updatedAt"
+  | "price"
+  | "stock"
+  | "name"
+
+export interface AdminProductListQuery {
+  search?: string
+  status?: AdminProductStatus | "all"
+  stock?: AdminProductStockFilter
+  sortBy?: AdminProductSortField
+  sortDirection?: "asc" | "desc"
+  page?: number
+  pageSize?: number
+}
+
+export interface AdminProductListItem {
+  id: number
+  name: string
+  slug: string
+  sku: string
+  brand: string | null
+  price: number
+  discount: number
+  stock: number
+  status: AdminProductStatus
+  isFeatured: boolean
+  createdAt: Date | null
+  categoryName: string | null
+  imageUrl: string | null
+}
+
+export interface AdminProductListResult {
+  items: AdminProductListItem[]
+  total: number
+  page: number
+  pageSize: number
+  pageCount: number
+}
+
+export interface AdminProductMediaItem {
+  id: number
+  url: string
+  filename: string
+  originalName: string
+  sortOrder: number
+  isPrimary: boolean
+}
+
+export interface AdminProductDetail {
+  id: number
+  name: string
+  slug: string
+  sku: string
+  brand: string | null
+  description: string | null
+  shortDescription: string | null
+  price: number
+  discount: number
+  stock: number
+  status: AdminProductStatus
+  isFeatured: boolean
+  seoTitle: string | null
+  seoDescription: string | null
+  createdAt: Date
+  updatedAt: Date
+  categoryIds: number[]
+  tagNames: string[]
+  media: AdminProductMediaItem[]
+}
+
+export interface UpdateProductInput {
+  id: number
+  name: string
+  brand?: string
+  description?: string
+  shortDescription?: string
+  price: number
+  discount: number
+  stock?: number
+  status: AdminProductStatus
+  isFeatured: boolean
+  seoTitle?: string
+  seoDescription?: string
+  categories?: number[]
+  tags?: string[]
+  images?: File[]
+  removeMediaIds?: number[]
+}
+
+export type ProductMutationResult =
+  | { success: true; message: string }
+  | { success: false; message: string; errors?: Record<string, string[]> }
+
 // Partial<T> آپشنال کننده تمام پراپرتی های یک تایپ

@@ -1,6 +1,8 @@
 import { db } from "@/db"
 import {
+	adminLogs,
 	categories,
+	inventoryLogs,
 	products,
 	productMedia,
 	productVariants,
@@ -21,11 +23,17 @@ import {
 	gte,
 	inArray,
 	isNull,
+	like,
 	lte,
+	or,
 	sql,
 	SQL,
 } from "drizzle-orm"
-import type { NewProduct, ProductQuery } from "./types"
+import type {
+	AdminProductListQuery,
+	NewProduct,
+	ProductQuery,
+} from "./types"
 
 
 
@@ -960,4 +968,303 @@ export async function getPopularBrandsRepository(
 		.groupBy(products.brand)
 		.orderBy(sql`count(*) desc`)
 		.limit(limit)
+}
+
+
+
+/* ==========================================================================
+   ADMIN — LIST
+   ========================================================================== */
+
+export async function getAdminProductsRepository(
+	query: AdminProductListQuery
+) {
+	const page = Math.max(query.page ?? 1, 1)
+	const pageSize = Math.min(Math.max(query.pageSize ?? 12, 1), 50)
+
+	const conditions = [isNull(products.deletedAt)]
+
+	if (query.search?.trim()) {
+		const term = `%${query.search.trim()}%`
+
+		conditions.push(
+			or(
+				like(products.name, term),
+				like(products.sku, term),
+				like(products.brand, term)
+			) as SQL
+		)
+	}
+
+	if (query.status && query.status !== "all") {
+		conditions.push(eq(products.status, query.status))
+	}
+
+	if (query.stock === "out") {
+		conditions.push(lte(products.stock, 0))
+	} else if (query.stock === "low") {
+		conditions.push(
+			and(
+				gte(products.stock, 1),
+				lte(products.stock, 10)
+			) as SQL
+		)
+	} else if (query.stock === "in") {
+		conditions.push(gte(products.stock, 1))
+	}
+
+	const sortColumn =
+		query.sortBy === "name"
+			? products.name
+			: query.sortBy === "price"
+				? products.price
+				: query.sortBy === "stock"
+					? products.stock
+					: query.sortBy === "updatedAt"
+						? products.updatedAt
+						: products.createdAt
+
+	const orderBy =
+		query.sortDirection === "asc"
+			? asc(sortColumn)
+			: desc(sortColumn)
+
+	const where = and(...conditions)
+
+	const rows = await db
+		.select({
+			id: products.id,
+			name: products.name,
+			slug: products.slug,
+			sku: products.sku,
+			brand: products.brand,
+			price: products.price,
+			discount: products.discount,
+			stock: products.stock,
+			status: products.status,
+			isFeatured: products.isFeatured,
+			createdAt: products.createdAt,
+			categoryName: sql<string | null>`(
+				SELECT c.name
+				FROM categories c
+				INNER JOIN product_categories pc
+					ON pc.category_id = c.id
+				WHERE pc.product_id = ${products.id}
+					AND c.deleted_at IS NULL
+				ORDER BY c.name
+				LIMIT 1
+			)`,
+			imageUrl: sql<string | null>`(
+				SELECT m.url
+				FROM product_media pm
+				INNER JOIN media m
+					ON m.id = pm.media_id
+				WHERE pm.product_id = ${products.id}
+				ORDER BY pm.is_primary DESC, pm.sort_order ASC, pm.media_id ASC
+				LIMIT 1
+			)`,
+		})
+		.from(products)
+		.where(where)
+		.orderBy(orderBy, desc(products.id))
+		.limit(pageSize)
+		.offset((page - 1) * pageSize)
+
+	const countRows = await db
+		.select({ total: sql<number>`COUNT(*)` })
+		.from(products)
+		.where(where)
+
+	return {
+		rows,
+		total: Number(countRows[0]?.total ?? 0),
+		page,
+		pageSize,
+	}
+}
+
+
+
+/* ==========================================================================
+   ADMIN — DETAIL
+   ========================================================================== */
+
+export async function getAdminProductDetailRepository(
+	id: number
+) {
+	return db.query.products.findFirst({
+		where: and(
+			eq(products.id, id),
+			isNull(products.deletedAt)
+		),
+		with: {
+			productMedia: {
+				with: {
+					media: true,
+				},
+				orderBy: [
+					asc(productMedia.sortOrder),
+					desc(productMedia.mediaId),
+				],
+			},
+			productCategories: {
+				with: {
+					category: true,
+				},
+			},
+			productTags: {
+				with: {
+					tag: true,
+				},
+			},
+		},
+	})
+}
+
+
+
+/* ==========================================================================
+   ADMIN — UPDATE
+   ========================================================================== */
+
+export async function updateAdminProductRepository(
+	id: number,
+	data: Partial<NewProduct>,
+	categoryIds: number[],
+	tagNames: string[],
+	adminId?: number
+) {
+	return db.transaction((tx) => {
+		const previous = tx
+			.select({
+				name: products.name,
+				stock: products.stock,
+			})
+			.from(products)
+			.where(eq(products.id, id))
+			.get()
+
+		const product = tx
+			.update(products)
+			.set({
+				...data,
+				updatedAt: new Date(),
+			})
+			.where(eq(products.id, id))
+			.returning()
+			.get()
+
+		if (!product) {
+			throw new Error("Product update did not return a row")
+		}
+
+		if (
+			previous &&
+			adminId !== undefined &&
+			data.stock !== undefined &&
+			Number(data.stock) !== Number(previous.stock)
+		) {
+			tx.insert(inventoryLogs)
+				.values({
+					productId: id,
+					beforeStock: Number(previous.stock),
+					afterStock: Number(data.stock),
+					reason: "product_edit",
+					createdAt: new Date(),
+				})
+				.run()
+
+			tx.insert(adminLogs)
+				.values({
+					adminId,
+					action: "INVENTORY_ADJUSTED",
+					entity: "product",
+					entityId: id,
+					description: `موجودی «${previous.name}» از ${previous.stock} به ${data.stock} تغییر کرد (ویرایش محصول).`,
+				})
+				.run()
+		}
+
+		tx.delete(productCategories)
+			.where(eq(productCategories.productId, id))
+			.run()
+
+		if (categoryIds.length > 0) {
+			const validCategories = tx
+				.select({ id: categories.id })
+				.from(categories)
+				.where(
+					and(
+						inArray(categories.id, categoryIds),
+						isNull(categories.deletedAt)
+					)
+				)
+				.all()
+
+			if (validCategories.length > 0) {
+				tx.insert(productCategories)
+					.values(
+						validCategories.map((category) => ({
+							productId: id,
+							categoryId: category.id,
+						}))
+					)
+					.onConflictDoNothing()
+					.run()
+			}
+		}
+
+		tx.delete(productTags)
+			.where(eq(productTags.productId, id))
+			.run()
+
+		const tagIds = resolveOrCreateTagIds(tx, tagNames)
+
+		linkTagsToProduct(tx, id, tagIds)
+
+		return product
+	})
+}
+
+
+
+/* ==========================================================================
+   ADMIN — STATUS
+   ========================================================================== */
+
+export async function updateProductStatusRepository(
+	id: number,
+	status: "draft" | "active" | "archived"
+) {
+	const [product] = await db
+		.update(products)
+		.set({
+			status,
+			updatedAt: new Date(),
+		})
+		.where(eq(products.id, id))
+		.returning()
+
+	return product
+}
+
+
+
+/* ==========================================================================
+   ADMIN — MEDIA
+   ========================================================================== */
+
+export async function getProductMediaRelationRepository(
+	productId: number,
+	mediaId: number
+) {
+	return db.query.productMedia.findFirst({
+		where: and(
+			eq(productMedia.productId, productId),
+			eq(productMedia.mediaId, mediaId)
+		),
+		with: {
+			media: true,
+		},
+	})
 }

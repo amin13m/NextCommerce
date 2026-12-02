@@ -1,17 +1,28 @@
 import {
 	createProductRepository,
+	deleteProductRepository,
+	getAdminProductDetailRepository,
+	getAdminProductsRepository,
 	getFeaturedProductsRepository,
+	getProductMediaRelationRepository,
 	getProductsRepository,
 	getProductBySlugRepository,
 	getProductByIdRepository,
 	getPopularBrandsRepository,
 	getProductsCountRepository,
 	rollbackProductRepository,
+	updateAdminProductRepository,
+	updateProductStatusRepository,
 } from "./repository"
 
 import {
 	createProductSchema,
+	productStatusSchema,
+	updateProductSchema,
 } from "./schema"
+
+import { db } from "@/db"
+import { adminLogs } from "@/db/schema"
 
 import {
 	generateSKU,
@@ -27,6 +38,10 @@ import {
 } from "../media/service"
 
 import {
+	setPrimaryProductMedia,
+} from "../media/repository"
+
+import {
 	validateImageInput,
 } from "../media/validation"
 
@@ -35,8 +50,13 @@ import type {
 } from "../media/types"
 
 import type {
+	AdminProductDetail,
+	AdminProductListQuery,
+	AdminProductListResult,
+	AdminProductStatus,
 	Product,
 	ProductCardData,
+	ProductMutationResult,
 	ProductWithMedia,
 	ProductQuery,
 	ProductListResult,
@@ -623,6 +643,323 @@ export async function getPopularBrands(
 			.replace(/^-|-$/g, ""),
 		productCount: Number(brand.productCount),
 	}))
+}
+
+
+
+/* ==========================================================================
+   ADMIN — LIST
+   ========================================================================== */
+
+export async function getAdminProducts(
+	query: AdminProductListQuery = {}
+): Promise<AdminProductListResult> {
+	const { rows, total, page, pageSize } =
+		await getAdminProductsRepository(query)
+
+	return {
+		items: rows.map((row) => ({
+			...row,
+			status: row.status as AdminProductStatus,
+			createdAt: row.createdAt ?? null,
+			categoryName: row.categoryName ?? null,
+			imageUrl: row.imageUrl ?? null,
+		})),
+		total,
+		page,
+		pageSize,
+		pageCount: Math.max(Math.ceil(total / pageSize), 1),
+	}
+}
+
+
+
+/* ==========================================================================
+   ADMIN — DETAIL
+   ========================================================================== */
+
+export async function getAdminProductDetail(
+	id: number
+): Promise<AdminProductDetail | null> {
+	if (!Number.isInteger(id) || id <= 0) {
+		return null
+	}
+
+	const product = await getAdminProductDetailRepository(id)
+
+	if (!product) {
+		return null
+	}
+
+	return {
+		id: product.id,
+		name: product.name,
+		slug: product.slug,
+		sku: product.sku,
+		brand: product.brand,
+		description: product.description,
+		shortDescription: product.shortDescription,
+		price: product.price,
+		discount: product.discount,
+		stock: product.stock,
+		status: product.status as AdminProductStatus,
+		isFeatured: product.isFeatured,
+		seoTitle: product.seoTitle,
+		seoDescription: product.seoDescription,
+		createdAt: product.createdAt,
+		updatedAt: product.updatedAt,
+		categoryIds: product.productCategories
+			.map((item) => item.category?.id)
+			.filter((value): value is number => typeof value === "number"),
+		tagNames: product.productTags
+			.map((item) => item.tag?.name)
+			.filter((value): value is string => typeof value === "string"),
+		media: product.productMedia.map((item) => ({
+			id: item.media.id,
+			url: item.media.url,
+			filename: item.media.filename,
+			originalName: item.media.originalName,
+			sortOrder: item.sortOrder,
+			isPrimary: item.isPrimary,
+		})),
+	}
+}
+
+
+
+/* ==========================================================================
+   ADMIN — UPDATE
+   ========================================================================== */
+
+export async function updateProductService(
+	input: unknown,
+	adminId?: number
+): Promise<ProductMutationResult> {
+	const result = updateProductSchema.safeParse(input)
+
+	if (!result.success) {
+		return {
+			success: false,
+			message: "اطلاعات واردشده معتبر نیست.",
+			errors: result.error.flatten().fieldErrors as Record<
+				string,
+				string[]
+			>,
+		}
+	}
+
+	const data = result.data
+
+	const existing = await getAdminProductDetailRepository(data.id)
+
+	if (!existing) {
+		return {
+			success: false,
+			message: "محصول موردنظر پیدا نشد.",
+		}
+	}
+
+	const images = data.images ?? []
+	const removeMediaIds = data.removeMediaIds ?? []
+
+	/* Validate every upload before mutating the database. */
+	try {
+		for (const file of images) {
+			validateImageInput({
+				file,
+				mediaType: "product_image",
+			})
+		}
+	} catch (error) {
+		return {
+			success: false,
+			message:
+				error instanceof Error
+					? error.message
+					: "تصویر ارسال‌شده معتبر نیست.",
+		}
+	}
+
+	const uploaded: Media[] = []
+
+	try {
+		const slug =
+			data.name !== existing.name
+				? await generateUniqueSlug(data.name, data.id)
+				: existing.slug
+
+		await updateAdminProductRepository(
+			data.id,
+			{
+				name: data.name,
+				slug,
+				brand: data.brand,
+				description: data.description,
+				shortDescription: data.shortDescription,
+				price: data.price,
+				discount: data.discount,
+				stock: data.stock,
+				status: data.status,
+				isFeatured: data.isFeatured,
+				seoTitle: data.seoTitle,
+				seoDescription: data.seoDescription,
+			},
+			data.categories ?? [],
+			data.tags ?? [],
+			adminId
+		)
+
+		for (const mediaId of removeMediaIds) {
+			const relation = await getProductMediaRelationRepository(
+				data.id,
+				mediaId
+			)
+
+			if (relation?.media) {
+				await deleteUploadedMedia(data.id, relation.media)
+			}
+		}
+
+		const remainingMedia = existing.productMedia.filter(
+			(item) => !removeMediaIds.includes(item.media.id)
+		)
+
+		if (
+			remainingMedia.length > 0 &&
+			!remainingMedia.some((item) => item.isPrimary)
+		) {
+			await setPrimaryProductMedia(
+				data.id,
+				remainingMedia[0].media.id
+			)
+		}
+
+		const nextSortOrder =
+			remainingMedia.reduce(
+				(max, item) => Math.max(max, item.sortOrder),
+				-1
+			) + 1
+
+		for (let index = 0; index < images.length; index++) {
+			const media = await uploadProductImage({
+				file: images[index],
+				productId: data.id,
+				isPrimary: remainingMedia.length === 0 && index === 0,
+				sortOrder: nextSortOrder + index,
+			})
+
+			uploaded.push(media)
+		}
+
+		return {
+			success: true,
+			message: "محصول با موفقیت بروزرسانی شد.",
+		}
+	} catch (error) {
+		for (const media of uploaded) {
+			await deleteUploadedMedia(data.id, media)
+		}
+
+		console.error("[updateProductService]", error)
+
+		return {
+			success: false,
+			message: "خطایی هنگام بروزرسانی محصول رخ داد.",
+		}
+	}
+}
+
+
+
+/* ==========================================================================
+   ADMIN — STATUS
+   ========================================================================== */
+
+export async function updateProductStatusService(
+	input: unknown,
+	adminId: number
+): Promise<ProductMutationResult> {
+	const parsed = productStatusSchema.safeParse(input)
+
+	if (!parsed.success) {
+		return {
+			success: false,
+			message: "اطلاعات ارسال‌شده معتبر نیست.",
+		}
+	}
+
+	const { id, status } = parsed.data
+
+	const product = await updateProductStatusRepository(id, status)
+
+	if (!product) {
+		return {
+			success: false,
+			message: "محصول موردنظر پیدا نشد.",
+		}
+	}
+
+	db.insert(adminLogs)
+		.values({
+			adminId,
+			action: "PRODUCT_STATUS_CHANGED",
+			entity: "product",
+			entityId: id,
+			description: `وضعیت محصول «${product.name}» به ${status} تغییر کرد.`,
+		})
+		.run()
+
+	return {
+		success: true,
+		message:
+			status === "active"
+				? "محصول فعال شد."
+				: status === "archived"
+					? "محصول آرشیو شد."
+					: "محصول به پیش‌نویس منتقل شد.",
+	}
+}
+
+
+
+/* ==========================================================================
+   ADMIN — DELETE
+   ========================================================================== */
+
+export async function deleteProductService(
+	id: number,
+	adminId: number
+): Promise<ProductMutationResult> {
+	if (!Number.isInteger(id) || id <= 0) {
+		return {
+			success: false,
+			message: "شناسه محصول معتبر نیست.",
+		}
+	}
+
+	const product = await deleteProductRepository(id)
+
+	if (!product) {
+		return {
+			success: false,
+			message: "محصول موردنظر پیدا نشد.",
+		}
+	}
+
+	db.insert(adminLogs)
+		.values({
+			adminId,
+			action: "PRODUCT_DELETED",
+			entity: "product",
+			entityId: id,
+			description: `محصول «${product.name}» حذف شد.`,
+		})
+		.run()
+
+	return {
+		success: true,
+		message: "محصول با موفقیت حذف شد.",
+	}
 }
 
 
