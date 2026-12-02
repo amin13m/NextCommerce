@@ -14,7 +14,7 @@ export default async function Navbar() {
   const user = await getCurrentUser()
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border bg-background/80 backdrop-blur">
+    <header className="sticky top-0 z-[70] border-b border-border bg-background/80 backdrop-blur">
       <Container>
 
         <div className="flex h-16 items-center justify-between lg:h-18">
