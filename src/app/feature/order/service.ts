@@ -1,26 +1,36 @@
 import { db } from "@/db"
-import { adminLogs, orders } from "@/db/schema"
-import { eq } from "drizzle-orm"
+import { adminLogs, orderStatusHistory, orders } from "@/db/schema"
+import { and, eq } from "drizzle-orm"
+
+import { getPaymentProvider } from "@/app/feature/payment/providers"
 
 import {
-  canTransitionOrder,
+  getAllowedOrderTransitions,
   ORDER_STATUS_META,
-  ORDER_STATUS_TRANSITIONS,
   type AdminOrderDetail,
   type AdminOrderListItem,
   type OrderListQuery,
   type OrderListResult,
+  type OrderPaymentMethod,
   type OrderStatus,
 } from "./types"
 import type { UpdateOrderStatusInput } from "./schema"
 
 import {
+  cancelOrderAsAdminRepository,
   getOrderByIdRepository,
+  getOrderForAdminCancellationRepository,
   getOrdersRepository,
 } from "./repository"
 
 function toStatus(value: string | null): OrderStatus {
   return (value ?? "pending") as OrderStatus
+}
+
+function toPaymentMethod(
+  value: string | null
+): OrderPaymentMethod {
+  return value === "online" ? "online" : "cod"
 }
 
 /* ==========================================================================
@@ -36,7 +46,13 @@ export async function getAdminOrders(
     id: row.id,
     total: row.total,
     status: toStatus(row.status),
-    paymentStatus: (row.paymentStatus ?? null) as AdminOrderListItem["paymentStatus"],
+    paymentMethod: toPaymentMethod(row.paymentMethod),
+    paymentStatus: (row.paymentStatus ??
+      null) as AdminOrderListItem["paymentStatus"],
+    paymentCollectedAt: row.paymentCollectedAt
+      ? new Date(Number(row.paymentCollectedAt) * 1000)
+      : null,
+    customerConfirmedAt: row.customerConfirmedAt,
     createdAt: row.createdAt,
     customerName: row.customerName,
     customerEmail: row.customerEmail,
@@ -70,24 +86,48 @@ export async function getAdminOrderDetail(
   }
 
   const status = toStatus(result.row.status)
+  const paymentMethod = toPaymentMethod(result.row.paymentMethod)
+
+  const city =
+    result.row.shippingCity ??
+    result.row.addressCity
+  const street =
+    result.row.shippingStreet ??
+    result.row.addressStreet
+  const postalCode =
+    result.row.shippingPostalCode ??
+    result.row.addressPostalCode
+
+  /*
+   * A COD order must expose its genuine COD payment, not merely the newest
+   * payment row. Legacy/seeded orders may contain a payment whose gateway was
+   * stored incorrectly; selecting by gateway keeps the collection action from
+   * targeting (and being rejected as) a non-COD payment.
+   */
+  const codPayment =
+    paymentMethod === "cod"
+      ? result.payments.find((payment) => payment.gateway === "cod") ?? null
+      : null
 
   return {
     id: result.row.id,
     customerId: result.row.userId,
     customerName: result.row.customerName,
     customerEmail: result.row.customerEmail,
-    customerPhone: null,
+    customerPhone: result.row.customerPhone ?? null,
     address:
-      result.row.city && result.row.street && result.row.postalCode
-        ? {
-            city: result.row.city,
-            street: result.row.street,
-            postalCode: result.row.postalCode,
-          }
+      city && street && postalCode
+        ? { city, street, postalCode }
         : null,
     total: result.row.total,
     status,
-    paymentStatus: result.paymentStatus as AdminOrderDetail["paymentStatus"],
+    paymentMethod,
+    paymentStatus:
+      paymentMethod === "cod"
+        ? (codPayment?.status ?? null)
+        : (result.paymentStatus as AdminOrderDetail["paymentStatus"]),
+    paymentCollectedAt: codPayment?.collectedAt ?? null,
+    customerConfirmedAt: result.row.customerConfirmedAt,
     createdAt: result.row.createdAt,
     itemCount: result.itemCount,
     items: result.items.map((item) => ({
@@ -95,8 +135,24 @@ export async function getAdminOrderDetail(
       lineTotal: item.quantity * item.unitPrice,
     })),
     payments: result.payments,
-    history: result.history,
-    allowedTransitions: ORDER_STATUS_TRANSITIONS[status],
+    statusHistory: result.statusHistory.map((entry) => ({
+      ...entry,
+      fromStatus: entry.fromStatus
+        ? toStatus(entry.fromStatus)
+        : null,
+      toStatus: toStatus(entry.toStatus),
+      eventType: entry.eventType as
+        | "status_change"
+        | "customer_confirmation",
+    })),
+    auditTrail: result.auditTrail,
+    customerConfirmedByName:
+      result.row.customerConfirmedByName ?? null,
+    codPayment,
+    allowedTransitions: getAllowedOrderTransitions(
+      status,
+      paymentMethod
+    ),
   }
 }
 
@@ -112,36 +168,66 @@ export async function updateOrderStatusService(
   input: UpdateOrderStatusInput,
   adminId: number
 ): Promise<OrderMutationResult> {
-  const current = db
-    .select({ id: orders.id, status: orders.status })
-    .from(orders)
-    .where(eq(orders.id, input.orderId))
-    .limit(1)
-    .all()
+  const current = await getOrderForAdminCancellationRepository(
+    input.orderId
+  )
 
-  const order = current[0]
-
-  if (!order) {
+  if (!current) {
     return { success: false, message: "سفارش موردنظر پیدا نشد." }
   }
 
-  const from = toStatus(order.status)
+  const from = toStatus(current.order.status)
+  const paymentMethod = toPaymentMethod(
+    current.order.paymentMethod
+  )
 
   if (from === input.status) {
     return { success: false, message: "سفارش در همین وضعیت قرار دارد." }
   }
 
-  if (!canTransitionOrder(from, input.status)) {
-    return {
-      success: false,
-      message: `تغییر وضعیت از «${ORDER_STATUS_META[from].label}» به «${ORDER_STATUS_META[input.status].label}» مجاز نیست.`,
-    }
+  const allowed = getAllowedOrderTransitions(from, paymentMethod)
+
+  if (!allowed.includes(input.status)) {
+    const reason =
+      from === "pending" && paymentMethod === "online"
+        ? "سفارش آنلاین تا پیش از تأیید پرداخت قابل پردازش نیست."
+        : `تغییر وضعیت از «${ORDER_STATUS_META[from].label}» به «${ORDER_STATUS_META[input.status].label}» مجاز نیست.`
+
+    return { success: false, message: reason }
   }
 
-  db.transaction((tx) => {
-    tx.update(orders)
+  if (input.status === "canceled") {
+    return cancelOrderAsAdmin(input, adminId, current)
+  }
+
+  const now = new Date()
+
+  const updated = db.transaction((tx) => {
+    const changed = tx
+      .update(orders)
       .set({ status: input.status })
-      .where(eq(orders.id, input.orderId))
+      .where(
+        and(
+          eq(orders.id, input.orderId),
+          eq(orders.status, from)
+        )
+      )
+      .run()
+
+    if (changed.changes !== 1) {
+      return false
+    }
+
+    tx.insert(orderStatusHistory)
+      .values({
+        orderId: input.orderId,
+        fromStatus: from,
+        toStatus: input.status,
+        eventType: "status_change",
+        changedBy: adminId,
+        note: input.note ?? "تغییر وضعیت توسط مدیر",
+        createdAt: now,
+      })
       .run()
 
     tx.insert(adminLogs)
@@ -153,14 +239,91 @@ export async function updateOrderStatusService(
         description:
           `وضعیت از «${ORDER_STATUS_META[from].label}» به «${ORDER_STATUS_META[input.status].label}» تغییر کرد` +
           (input.note ? ` — ${input.note}` : ""),
+        metadata: JSON.stringify({
+          before: { status: from },
+          after: { status: input.status },
+          paymentMethod,
+          note: input.note ?? null,
+        }),
+        createdAt: now,
       })
       .run()
+
+    return true
   })
+
+  if (!updated) {
+    return {
+      success: false,
+      message:
+        "وضعیت سفارش هم‌زمان تغییر کرده است. صفحه را تازه کنید.",
+    }
+  }
 
   return {
     success: true,
     message: `وضعیت سفارش به «${ORDER_STATUS_META[input.status].label}» تغییر یافت.`,
   }
+}
+
+async function cancelOrderAsAdmin(
+  input: UpdateOrderStatusInput,
+  adminId: number,
+  current: Awaited<
+    ReturnType<typeof getOrderForAdminCancellationRepository>
+  >
+): Promise<OrderMutationResult> {
+  if (!current) {
+    return { success: false, message: "سفارش موردنظر پیدا نشد." }
+  }
+
+  const { order, payment } = current
+  let paymentRefunded = false
+
+  if (
+    payment?.status === "success" &&
+    payment.gateway !== "cod"
+  ) {
+    const provider = getPaymentProvider(payment.gateway)
+
+    if (!provider) {
+      return {
+        success: false,
+        message:
+          "درگاه پرداخت این سفارش از بازگشت وجه پشتیبانی نمی‌کند.",
+      }
+    }
+
+    const refund = await provider
+      .refund({
+        reference: payment.authority ?? "",
+        amount: payment.amount,
+        transactionId: payment.transactionId,
+      })
+      .catch(() => ({
+        success: false as const,
+        responseCode: "REFUND_PROVIDER_ERROR",
+        message:
+          "ارتباط با درگاه برای بازگشت وجه برقرار نشد.",
+      }))
+
+    if (!refund.success) {
+      return { success: false, message: refund.message }
+    }
+
+    paymentRefunded = true
+  }
+
+  const result = cancelOrderAsAdminRepository(
+    order.id,
+    adminId,
+    {
+      paymentRefunded,
+      note: input.note,
+    }
+  )
+
+  return result
 }
 
 export { getOrderStatusCountsRepository } from "./repository"

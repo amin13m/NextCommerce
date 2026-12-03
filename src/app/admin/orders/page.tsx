@@ -17,9 +17,8 @@ import { EmptyState, PageHeader, Pagination } from "@/components/admin/ui"
 import { getAdminOrders } from "@/app/feature/order/service"
 import { orderListQuerySchema } from "@/app/feature/order/schema"
 import {
-  ORDER_STATUSES,
   ORDER_STATUS_META,
-  type OrderStatus,
+  type OrderListFilter,
 } from "@/app/feature/order/types"
 import {
   formatJalali,
@@ -28,6 +27,25 @@ import {
 } from "@/lib/format"
 
 export const dynamic = "force-dynamic"
+
+const filterOptions: Array<{
+  value: OrderListFilter
+  label: string
+}> = [
+  { value: "all", label: "همه سفارش‌ها" },
+  { value: "pending", label: "در انتظار پرداخت" },
+  { value: "processing", label: "در حال پردازش" },
+  { value: "shipped", label: "ارسال شده" },
+  { value: "delivered", label: "تحویل شده" },
+  { value: "customer_confirmed", label: "تأیید دریافت مشتری" },
+  { value: "canceled", label: "لغو شده" },
+  { value: "cod_awaiting_payment", label: "COD — در انتظار وجه" },
+  { value: "cod_collected", label: "COD — وجه دریافت شده" },
+  {
+    value: "online_awaiting_verification",
+    label: "آنلاین — در انتظار تأیید",
+  },
+]
 
 const paymentLabels: Record<string, { label: string; className: string }> = {
   success: {
@@ -41,6 +59,18 @@ const paymentLabels: Record<string, { label: string; className: string }> = {
   failed: {
     label: "ناموفق",
     className: "bg-danger-soft text-danger-strong",
+  },
+  canceled: {
+    label: "لغو شده",
+    className: "bg-muted text-muted-foreground",
+  },
+  expired: {
+    label: "منقضی",
+    className: "bg-warning-soft text-warning-strong",
+  },
+  refunded: {
+    label: "بازگشت وجه",
+    className: "bg-info-soft text-info-strong",
   },
 }
 
@@ -60,6 +90,7 @@ export default async function AdminOrdersPage({
   const parsed = orderListQuerySchema.safeParse({
     search: first(params.search),
     status: first(params.status),
+    filter: first(params.filter),
     page: first(params.page),
   })
 
@@ -70,7 +101,11 @@ export default async function AdminOrdersPage({
   const result = await getAdminOrders(query)
 
   const search = query.search ?? ""
-  const status = query.status ?? "all"
+  const filter: OrderListFilter =
+    query.filter ??
+    (query.status && query.status !== "all"
+      ? (query.status as OrderListFilter)
+      : "all")
 
   return (
     <div className="space-y-6">
@@ -105,16 +140,14 @@ export default async function AdminOrdersPage({
         </div>
 
         <div>
-          <label htmlFor="status" className="sr-only">
+          <label htmlFor="filter" className="sr-only">
             وضعیت سفارش
           </label>
 
-          <Select id="status" name="status" defaultValue={status}>
-            <option value="all">همه وضعیت‌ها</option>
-
-            {ORDER_STATUSES.map((item) => (
-              <option key={item} value={item}>
-                {ORDER_STATUS_META[item].label}
+          <Select id="filter" name="filter" defaultValue={filter}>
+            {filterOptions.map((item) => (
+              <option key={item.value} value={item.value}>
+                {item.label}
               </option>
             ))}
           </Select>
@@ -194,23 +227,46 @@ export default async function AdminOrdersPage({
                       </td>
 
                       <td className="px-5 py-4">
-                        {payment ? (
-                          <span
-                            className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 font-semibold ${payment.className}`}
-                          >
-                            {payment.label}
+                        <div className="flex flex-col items-start gap-1.5">
+                          <span className="rounded-lg bg-muted px-2.5 py-1 font-semibold text-muted-foreground">
+                            {order.paymentMethod === "cod"
+                              ? "پرداخت در محل"
+                              : "پرداخت آنلاین"}
                           </span>
-                        ) : (
-                          <span className="text-muted-foreground">—</span>
-                        )}
+
+                          {payment ? (
+                            <span
+                              className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 font-semibold ${payment.className}`}
+                            >
+                              {payment.label}
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+
+                          {order.paymentMethod === "cod" &&
+                            order.paymentCollectedAt && (
+                              <span className="whitespace-nowrap rounded-lg bg-success-soft px-2.5 py-1.5 font-semibold text-success-strong">
+                                وجه دریافت شد
+                              </span>
+                            )}
+                        </div>
                       </td>
 
                       <td className="px-5 py-4">
-                        <span
-                          className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 font-semibold ${meta.badge}`}
-                        >
-                          {meta.label}
-                        </span>
+                        <div className="flex flex-col items-start gap-1.5">
+                          <span
+                            className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 font-semibold ${meta.badge}`}
+                          >
+                            {meta.label}
+                          </span>
+
+                          {order.customerConfirmedAt && (
+                            <span className="whitespace-nowrap rounded-lg bg-success-soft px-2.5 py-1.5 text-[10px] font-semibold text-success-strong">
+                              تأیید دریافت مشتری
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       <td className="px-5 py-4 text-muted-foreground">
@@ -240,7 +296,7 @@ export default async function AdminOrdersPage({
               basePath="/admin/orders"
               query={{
                 search: query.search,
-                status: status === "all" ? undefined : (status as OrderStatus),
+                filter: filter === "all" ? undefined : filter,
               }}
             />
           </div>

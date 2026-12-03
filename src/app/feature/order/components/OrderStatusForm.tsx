@@ -1,6 +1,6 @@
 "use client"
 
-import { useActionState, useEffect } from "react"
+import { useActionState, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 
 import { Button, FormField, Select, Textarea } from "@/components/ui"
@@ -17,6 +17,13 @@ const initialState: OrderMutationResult = {
   message: "",
 }
 
+const CONFIRMATIONS: Partial<Record<OrderStatus, string>> = {
+  canceled:
+    "لغو سفارش انجام شود؟ در صورت پرداخت آنلاین موفق، مبلغ بازگردانده می‌شود و موجودی انبار آزاد خواهد شد.",
+  delivered:
+    "ثبت تحویل سفارش انجام شود؟ این رویداد به‌معنای تأیید دریافت توسط مشتری نیست و دریافت وجه COD همچنان جداست.",
+}
+
 export default function OrderStatusForm({
   orderId,
   allowedTransitions,
@@ -25,6 +32,9 @@ export default function OrderStatusForm({
   allowedTransitions: OrderStatus[]
 }) {
   const router = useRouter()
+  const [selected, setSelected] = useState<OrderStatus>(
+    allowedTransitions[0]
+  )
   const [state, formAction, isPending] = useActionState(
     updateOrderStatusAction,
     initialState
@@ -46,7 +56,17 @@ export default function OrderStatusForm({
   }
 
   return (
-    <form action={formAction} className="space-y-4">
+    <form
+      action={formAction}
+      className="space-y-4"
+      onSubmit={(event) => {
+        const message = CONFIRMATIONS[selected]
+
+        if (message && !window.confirm(message)) {
+          event.preventDefault()
+        }
+      }}
+    >
       <input type="hidden" name="orderId" value={orderId} />
 
       {state.message && (
@@ -63,7 +83,15 @@ export default function OrderStatusForm({
       )}
 
       <FormField label="وضعیت جدید" htmlFor="status">
-        <Select id="status" name="status" required>
+        <Select
+          id="status"
+          name="status"
+          required
+          value={selected}
+          onChange={(event) =>
+            setSelected(event.target.value as OrderStatus)
+          }
+        >
           {allowedTransitions.map((status) => (
             <option key={status} value={status}>
               {ORDER_STATUS_META[status].label}

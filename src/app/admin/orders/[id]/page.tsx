@@ -4,16 +4,21 @@ import { notFound } from "next/navigation"
 import {
   ArrowRight,
   CreditCard,
+  HandCoins,
   History,
   MapPin,
   Package,
+  PackageCheck,
+  ShieldCheck,
   UserRound,
+  Wallet,
 } from "lucide-react"
 
 import { PageHeader } from "@/components/admin/ui"
 
 import { getAdminOrderDetail } from "@/app/feature/order/service"
 import { ORDER_STATUS_META } from "@/app/feature/order/types"
+import AdminOrderTimeline from "@/app/feature/order/components/AdminOrderTimeline"
 import OrderStatusForm from "@/app/feature/order/components/OrderStatusForm"
 import {
   formatJalali,
@@ -40,6 +45,25 @@ const paymentLabels: Record<
     label: "ناموفق",
     className: "bg-danger-soft text-danger-strong",
   },
+  canceled: {
+    label: "لغو شده",
+    className: "bg-muted text-muted-foreground",
+  },
+  expired: {
+    label: "منقضی",
+    className: "bg-warning-soft text-warning-strong",
+  },
+  refunded: {
+    label: "بازگشت وجه",
+    className: "bg-info-soft text-info-strong",
+  },
+}
+
+const auditLabels: Record<string, string> = {
+  ORDER_STATUS_CHANGED: "تغییر وضعیت سفارش",
+  ORDER_CANCELED: "لغو سفارش",
+  COD_PAYMENT_COLLECTED: "ثبت دریافت وجه در محل",
+  PAYMENT_REFUNDED: "بازگشت وجه پرداخت",
 }
 
 export default async function AdminOrderDetailPage({
@@ -64,6 +88,16 @@ export default async function AdminOrderDetailPage({
   const payment = order.paymentStatus
     ? paymentLabels[order.paymentStatus]
     : null
+  const methodLabel =
+    order.paymentMethod === "cod"
+      ? "پرداخت در محل"
+      : "پرداخت آنلاین"
+
+  const canCollectCod =
+    order.paymentMethod === "cod" &&
+    !!order.codPayment &&
+    (order.status === "shipped" || order.status === "delivered") &&
+    !order.paymentCollectedAt
 
   return (
     <div className="space-y-6">
@@ -79,6 +113,11 @@ export default async function AdminOrderDetailPage({
             <ArrowRight size={15} />
           </Link>
         }
+      />
+
+      <AdminOrderTimeline
+        order={order}
+        canCollectCod={canCollectCod}
       />
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
@@ -172,13 +211,14 @@ export default async function AdminOrderDetailPage({
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[500px] text-right">
+              <table className="w-full min-w-[560px] text-right">
                 <thead>
                   <tr className="bg-muted/70 text-xs text-muted-foreground">
                     <th className="px-5 py-4 font-semibold">شناسه</th>
                     <th className="px-5 py-4 font-semibold">درگاه</th>
                     <th className="px-5 py-4 font-semibold">مبلغ</th>
                     <th className="px-5 py-4 font-semibold">وضعیت</th>
+                    <th className="px-5 py-4 font-semibold">دریافت وجه</th>
                   </tr>
                 </thead>
 
@@ -186,7 +226,7 @@ export default async function AdminOrderDetailPage({
                   {order.payments.length === 0 && (
                     <tr>
                       <td
-                        colSpan={4}
+                        colSpan={5}
                         className="px-5 py-8 text-center text-xs text-muted-foreground"
                       >
                         تراکنشی برای این سفارش ثبت نشده است.
@@ -196,11 +236,11 @@ export default async function AdminOrderDetailPage({
 
                   {order.payments.map((item) => {
                     const status = item.status
-                      ? paymentLabels[item.status] ?? {
+                      ? (paymentLabels[item.status] ?? {
                           label: item.status,
                           className:
                             "bg-muted text-muted-foreground",
-                        }
+                        })
                       : {
                           label: "نامشخص",
                           className: "bg-muted text-muted-foreground",
@@ -215,7 +255,9 @@ export default async function AdminOrderDetailPage({
                           #{item.id}
                         </td>
                         <td className="px-5 py-4 text-muted-foreground">
-                          {item.gateway}
+                          {item.gateway === "cod"
+                            ? "پرداخت در محل"
+                            : item.gateway}
                         </td>
                         <td className="px-5 py-4 text-foreground">
                           {formatPrice(item.amount)}
@@ -226,6 +268,20 @@ export default async function AdminOrderDetailPage({
                           >
                             {status.label}
                           </span>
+                        </td>
+                        <td className="px-5 py-4 text-muted-foreground">
+                          {item.collectedAt ? (
+                            <div className="space-y-1">
+                              <p className="font-semibold text-success-strong">
+                                {formatJalaliDateTime(item.collectedAt)}
+                              </p>
+                              <p className="text-[10px]">
+                                {item.collectedByName ?? "—"}
+                              </p>
+                            </div>
+                          ) : (
+                            "دریافت نشده"
+                          )}
                         </td>
                       </tr>
                     )
@@ -255,22 +311,75 @@ export default async function AdminOrderDetailPage({
                 </div>
               </li>
 
-              {order.history.map((entry) => (
+              {order.statusHistory.map((entry) => (
                 <li key={entry.id} className="flex gap-3">
-                  <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-border-strong" />
+                  <span
+                    className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${
+                      entry.eventType === "customer_confirmation"
+                        ? "bg-success"
+                        : "bg-border-strong"
+                    }`}
+                  />
 
                   <div>
                     <p className="text-xs font-bold text-foreground">
-                      {entry.description ?? entry.action}
+                      {entry.eventType === "customer_confirmation"
+                        ? "تأیید دریافت توسط مشتری"
+                        : ORDER_STATUS_META[entry.toStatus].label}
                     </p>
+
+                    {entry.note && (
+                      <p className="mt-1 text-[11px] text-muted-foreground">
+                        {entry.note}
+                      </p>
+                    )}
+
                     <p className="mt-1 text-[11px] text-muted-foreground">
-                      {entry.adminName ?? "سیستم"} —{" "}
+                      {entry.changedByName ?? "سیستم"} —{" "}
                       {formatJalaliDateTime(entry.createdAt)}
                     </p>
                   </div>
                 </li>
               ))}
             </ol>
+          </section>
+
+          <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+            <div className="flex items-center gap-2">
+              <ShieldCheck size={18} className="text-primary" />
+              <h2 className="font-bold text-foreground">
+                سابقه حسابرسی مدیران
+              </h2>
+            </div>
+
+            {order.auditTrail.length === 0 ? (
+              <p className="mt-4 text-xs text-muted-foreground">
+                هنوز رویداد مدیریتی برای این سفارش ثبت نشده است.
+              </p>
+            ) : (
+              <ol className="mt-5 space-y-4">
+                {order.auditTrail.map((entry) => (
+                  <li key={entry.id} className="flex gap-3">
+                    <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-border-strong" />
+
+                    <div>
+                      <p className="text-xs font-bold text-foreground">
+                        {auditLabels[entry.action] ?? entry.action}
+                      </p>
+                      {entry.description && (
+                        <p className="mt-1 text-[11px] text-muted-foreground">
+                          {entry.description}
+                        </p>
+                      )}
+                      <p className="mt-1 text-[11px] text-muted-foreground">
+                        {entry.adminName ?? "سیستم"} —{" "}
+                        {formatJalaliDateTime(entry.createdAt)}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
           </section>
         </div>
 
@@ -302,6 +411,16 @@ export default async function AdminOrderDetailPage({
               </div>
 
               <div className="flex items-center justify-between">
+                <dt className="flex items-center gap-1 text-muted-foreground">
+                  <Wallet size={14} />
+                  روش پرداخت
+                </dt>
+                <dd className="font-semibold text-foreground">
+                  {methodLabel}
+                </dd>
+              </div>
+
+              <div className="flex items-center justify-between">
                 <dt className="text-muted-foreground">وضعیت پرداخت</dt>
                 <dd>
                   {payment ? (
@@ -315,6 +434,55 @@ export default async function AdminOrderDetailPage({
                   )}
                 </dd>
               </div>
+
+              <div className="flex items-center justify-between">
+                <dt className="text-muted-foreground">وضعیت ارسال</dt>
+                <dd className="font-semibold text-foreground">
+                  {ORDER_STATUS_META[order.status].label}
+                </dd>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <dt className="flex items-center gap-1 text-muted-foreground">
+                  <PackageCheck size={14} />
+                  تأیید دریافت
+                </dt>
+                <dd className="text-left font-semibold text-foreground">
+                  {order.customerConfirmedAt
+                    ? formatJalaliDateTime(order.customerConfirmedAt)
+                    : "ثبت نشده"}
+                  {order.customerConfirmedByName && (
+                    <span className="block text-[10px] font-normal text-muted-foreground">
+                      {order.customerConfirmedByName}
+                    </span>
+                  )}
+                </dd>
+              </div>
+
+              {order.paymentMethod === "cod" && (
+                <div className="flex items-center justify-between">
+                  <dt className="flex items-center gap-1 text-muted-foreground">
+                    <HandCoins size={14} />
+                    دریافت وجه COD
+                  </dt>
+                  <dd className="text-left font-semibold text-foreground">
+                    {order.paymentCollectedAt ? (
+                      <>
+                        {formatJalaliDateTime(
+                          order.paymentCollectedAt
+                        )}
+                        <span className="block text-[10px] font-normal text-success-strong">
+                          دریافت شده
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-warning-strong">
+                        در انتظار دریافت
+                      </span>
+                    )}
+                  </dd>
+                </div>
+              )}
 
               <div className="flex items-center justify-between">
                 <dt className="text-muted-foreground">تاریخ ثبت</dt>
@@ -342,6 +510,15 @@ export default async function AdminOrderDetailPage({
               <p className="text-xs text-muted-foreground">
                 {order.customerEmail}
               </p>
+
+              {order.customerPhone && (
+                <p
+                  className="text-xs text-muted-foreground"
+                  dir="ltr"
+                >
+                  {order.customerPhone}
+                </p>
+              )}
             </div>
 
             <div className="mt-5 flex items-start gap-2 border-t border-border pt-4">
@@ -370,7 +547,8 @@ export default async function AdminOrderDetailPage({
             <h2 className="font-bold text-foreground">تغییر وضعیت</h2>
 
             <p className="mt-1 text-xs text-muted-foreground">
-              فقط گذارهای مجاز در چرخه سفارش قابل انتخاب است.
+              فقط گذارهای مجاز در چرخه سفارش قابل انتخاب است. سفارش آنلاین
+              پرداخت‌نشده را ابتدا باید از درگاه تکمیل یا لغو کرد.
             </p>
 
             <div className="mt-5">
@@ -380,6 +558,7 @@ export default async function AdminOrderDetailPage({
               />
             </div>
           </section>
+
         </div>
       </div>
     </div>
