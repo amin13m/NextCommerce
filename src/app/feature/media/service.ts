@@ -6,6 +6,7 @@ import {
   createMedia,
   deleteMedia,
   detachMediaFromProduct,
+  getMediaById,
 } from "./repository";
 import { AttachProductImageInput, Media } from "./types";
 
@@ -60,6 +61,19 @@ export async function deleteUploadedMedia(
   media:Media
 ){
   await detachMediaFromProduct(productId,media.id).catch(()=>undefined);
+  await deleteMedia(media.id).catch(()=>undefined);
+  await deleteImageFromStorage(media.path);
+}
+
+/**
+ * Removes a media row that is not owned by a product (for example an avatar)
+ * together with its file on disk.
+ */
+export async function deleteStandaloneMedia(mediaId:number){
+  const media=await getMediaById(mediaId);
+
+  if(!media) return;
+
   await deleteMedia(media.id).catch(()=>undefined);
   await deleteImageFromStorage(media.path);
 }
