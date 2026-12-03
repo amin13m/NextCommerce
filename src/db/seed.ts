@@ -403,21 +403,34 @@ for(const product of allProducts){
   const allOrders = await db.select().from(orders)
 
   await db.insert(payments).values(
-    allOrders.map((o) => ({
-      orderId: o.id,
-      amount: o.total,
-      gateway: faker.helpers.arrayElement([
-        "stripe",
-        "zarinpal",
-        "paypal",
-      ]),
-      status: faker.helpers.arrayElement([
-        "pending",
-        "success",
-        "failed",
-      ]),
-      authority: faker.string.uuid(),
-    }))
+    allOrders.map((o) => {
+      /*
+       * Keep seeded payment data consistent with the order payment method:
+       * COD orders are unpaid until an explicit collection, while online
+       * orders carry a provider reference.
+       */
+      const isCod = o.paymentMethod === "cod"
+
+      return {
+        orderId: o.id,
+        amount: o.total,
+        gateway: isCod
+          ? "cod"
+          : faker.helpers.arrayElement([
+              "stripe",
+              "zarinpal",
+              "paypal",
+            ]),
+        status: isCod
+          ? "pending"
+          : faker.helpers.arrayElement([
+              "pending",
+              "success",
+              "failed",
+            ] as const),
+        authority: isCod ? null : faker.string.uuid(),
+      }
+    })
   )
 
   /* ================= REVIEWS ================= */
