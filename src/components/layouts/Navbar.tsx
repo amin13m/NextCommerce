@@ -8,11 +8,16 @@ import SearchBox from "./navbar/SearchBox"
 import MobileNavbarSearch from "./navbar/MobileNavbarSearch"
 import { Button } from "@/components/ui"
 import { getCurrentUser } from "@/app/feature/auth/auth"
+import { getCartItemCount, getGuestCartItemCount } from "@/app/feature/cart/service"
+import { readGuestCartToken } from "@/app/feature/cart/guest"
 import ProductsDropdown from "./navbar/BrandsDropdown"
 import ThemeToggle from "@/components/common/ThemeToggle"
 
 export default async function Navbar() {
   const user = await getCurrentUser()
+  const cartCount = user
+    ? await getCartItemCount(user.id)
+    : await getGuestCartItemCount(await readGuestCartToken())
 
   return (
     <header className="sticky top-0 z-[70] border-b border-border bg-background/80 backdrop-blur">
@@ -22,7 +27,7 @@ export default async function Navbar() {
 
           {/* Left side */}
           <div className="flex shrink-0 items-center gap-2 lg:gap-6 pl-4 lg:p-0">
-            <MobileMenu user={user} />
+            <MobileMenu user={user} cartCount={cartCount} />
 
             <Link
               href="/"
@@ -63,7 +68,7 @@ export default async function Navbar() {
                   <ShoppingCart className="h-5 w-5" />
 
                   <span className="absolute -left-4 -top-4 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-medium text-primary-foreground z-[9999]">
-                    0
+                    {cartCount.toLocaleString("fa-IR")}
                   </span>
                 </Link>
               </Button>
@@ -131,7 +136,7 @@ export default async function Navbar() {
                 <ShoppingCart className="h-5 w-5" />
 
                 <span className="absolute -left-4 -top-4 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-medium text-primary-foreground">
-                  0
+                  {cartCount.toLocaleString("fa-IR")}
                 </span>
               </Link>
             </Button>

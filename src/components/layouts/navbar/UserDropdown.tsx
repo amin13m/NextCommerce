@@ -13,6 +13,7 @@ interface UserDropdownProps {
     name: string
     email: string
     role: "user" | "admin" | "super_admin"
+    avatarUrl?: string | null
   }
 }
 
@@ -29,7 +30,7 @@ export default function UserDropdown({ user }: UserDropdownProps) {
             <p className="text-xs text-muted-foreground">{user.role}</p>
           </div>
 
-          <UserAvatar name={user.name} />
+          <UserAvatar name={user.name} avatarUrl={user.avatarUrl} />
         </Button>
       </DropdownMenu.Trigger>
 
@@ -39,6 +40,15 @@ export default function UserDropdown({ user }: UserDropdownProps) {
           sideOffset={8}
           className="z-50 w-56 rounded-2xl border border-border bg-card p-2 shadow-lg"
         >
+          <DropdownMenu.Item asChild>
+            <Link
+              href="/dashboard"
+              className="block rounded-xl px-3 py-2 text-center text-sm outline-none hover:bg-muted focus:bg-muted"
+            >
+              داشبورد
+            </Link>
+          </DropdownMenu.Item>
+
           <DropdownMenu.Item asChild>
             <Link
               href="/profile"
@@ -54,6 +64,15 @@ export default function UserDropdown({ user }: UserDropdownProps) {
               className="block rounded-xl px-3 py-2 text-center text-sm outline-none hover:bg-muted focus:bg-muted"
             >
               سفارش‌ها
+            </Link>
+          </DropdownMenu.Item>
+
+          <DropdownMenu.Item asChild>
+            <Link
+              href="/wishlist"
+              className="block rounded-xl px-3 py-2 text-center text-sm outline-none hover:bg-muted focus:bg-muted"
+            >
+              علاقه‌مندی‌ها
             </Link>
           </DropdownMenu.Item>
 

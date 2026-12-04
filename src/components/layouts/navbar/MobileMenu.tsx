@@ -1,13 +1,25 @@
 "use client"
 
 import Link from "next/link"
-import { useEffect, useState } from "react"
+import { useEffect, useState, useSyncExternalStore } from "react"
 import { createPortal } from "react-dom"
-import { Menu, X, ChevronLeft, ShoppingCart, Heart, Package, User, LayoutGrid, Tag } from "lucide-react"
+import {
+	Menu,
+	X,
+	ChevronLeft,
+	ShoppingCart,
+	Heart,
+	Package,
+	User,
+	LayoutGrid,
+	Tag,
+	LayoutDashboard,
+	type LucideIcon,
+} from "lucide-react"
 
 import { Button } from "@/components/ui"
 import { UserLogout } from "@/app/feature/auth/actions/logout"
-import SearchBox from "./SearchBox"
+import UserAvatar from "@/app/feature/auth/components/UserAvatar"
 
 interface MobileMenuProps {
 	user: {
@@ -15,19 +27,22 @@ interface MobileMenuProps {
 		name: string
 		email: string
 		role: "user" | "admin" | "super_admin"
+		avatarUrl?: string | null
 	} | null
+	cartCount?: number
 }
 
 export default function MobileMenu({
-	user
+	user,
+	cartCount = 0
 }: MobileMenuProps) {
 
 	const [open, setOpen] = useState(false)
-	const [mounted, setMounted] = useState(false)
-
-	useEffect(() => {
-		setMounted(true)
-	}, [])
+	const mounted = useSyncExternalStore(
+		() => () => {},
+		() => true,
+		() => false
+	)
 
 	useEffect(() => {
 		document.body.style.overflow = open ? "hidden" : ""
@@ -73,9 +88,7 @@ export default function MobileMenu({
 
 										<div className="flex items-center gap-3">
 
-											<div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground font-semibold">
-												{user.name.charAt(0).toUpperCase()}
-											</div>
+<UserAvatar name={user.name} avatarUrl={user.avatarUrl} />
 
 											<div>
 
@@ -141,7 +154,7 @@ export default function MobileMenu({
 />
 
 <MenuLink
-	href="/products?tag=wishlist"
+	href="/wishlist"
 	icon={Heart}
 	label="علاقه‌مندی‌ها"
 	onClick={() => setOpen(false)}
@@ -151,6 +164,7 @@ export default function MobileMenu({
 	href="/cart"
 	icon={ShoppingCart}
 	label="سبد خرید"
+	badge={cartCount}
 	onClick={() => setOpen(false)}
 />
 
@@ -192,6 +206,8 @@ export default function MobileMenu({
 											<h3 className="mb-3 px-2 text-sm font-semibold text-muted-foreground">
 												حساب کاربری
 											</h3>
+
+											<MenuLink href="/dashboard" icon={LayoutDashboard} label="داشبورد" onClick={() => setOpen(false)} />
 
 											<MenuLink href="/profile" icon={User} label="پروفایل" onClick={() => setOpen(false)} />
 
@@ -241,11 +257,13 @@ function MenuLink({
 	href,
 	icon: Icon,
 	label,
+	badge,
 	onClick
 }: {
 	href: string
-	icon: any
+	icon: LucideIcon
 	label: string
+	badge?: number
 	onClick: () => void
 }) {
 
@@ -263,6 +281,12 @@ function MenuLink({
 				<span className="font-medium">
 					{label}
 				</span>
+
+				{typeof badge === "number" && badge > 0 && (
+					<span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[10px] font-medium text-primary-foreground">
+						{badge.toLocaleString("fa-IR")}
+					</span>
+				)}
 
 			</div>
 
