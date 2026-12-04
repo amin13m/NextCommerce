@@ -19,6 +19,8 @@ import {
   LogOut,
   Boxes,
   Award,
+  CreditCard,
+  ScrollText,
 } from "lucide-react"
 
 import { UserLogout } from "@/app/feature/auth/actions/logout"
@@ -64,6 +66,11 @@ const navigation = [
         icon: Boxes,
         badgeKey: "inventory" as const,
       },
+      {
+        label: "پرداخت‌ها",
+        href: "/admin/payments",
+        icon: CreditCard,
+      },
     ],
   },
   {
@@ -93,6 +100,12 @@ const navigation = [
         label: "تنظیمات فروشگاه",
         href: "/admin/settings",
         icon: Settings,
+      },
+      {
+        label: "سوابق حسابرسی",
+        href: "/admin/audit-logs",
+        icon: ScrollText,
+        superAdminOnly: true,
       },
     ],
   },
@@ -171,7 +184,13 @@ export  function AdminSidebar({
             </p>
 
             <div className="space-y-1">
-              {group.items.map((item) => {
+              {group.items
+                .filter(
+                  (item) =>
+                    !("superAdminOnly" in item) ||
+                    user.role === "super_admin"
+                )
+                .map((item) => {
                 const Icon = item.icon
                 const active =
                   item.href === "/admin"
