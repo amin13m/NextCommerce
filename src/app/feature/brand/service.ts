@@ -91,6 +91,10 @@ export async function renameBrandService(
       entity: "brand",
       entityId: null,
       description: `برند «${source}» به «${target}» تغییر کرد (${affected} محصول).`,
+      metadata: JSON.stringify({
+        before: { name: source },
+        after: { name: target, affectedProducts: affected },
+      }),
     })
     .run()
 
@@ -130,6 +134,10 @@ export async function deleteBrandService(
       entity: "brand",
       entityId: null,
       description: `برند «${source}» از ${affected} محصول حذف شد.`,
+      metadata: JSON.stringify({
+        before: { name: source },
+        after: { name: null, affectedProducts: affected },
+      }),
     })
     .run()
 

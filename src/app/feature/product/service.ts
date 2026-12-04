@@ -413,7 +413,8 @@ export type CreateProductResult =
 	  }
 
 export async function createProductService(
-	input:unknown
+	input:unknown,
+	adminId?: number
 ): Promise<CreateProductResult>{
 
 	const result=
@@ -564,6 +565,27 @@ export async function createProductService(
 
 		}
 
+
+		if(adminId){
+			db.insert(adminLogs)
+				.values({
+					adminId,
+					action: "PRODUCT_CREATED",
+					entity: "product",
+					entityId: product.id,
+					description: `محصول «${product.name}» ایجاد شد.`,
+					metadata: JSON.stringify({
+						after: {
+							name: product.name,
+							sku: product.sku,
+							price: product.price,
+							stock: product.stock,
+							status: product.status,
+						},
+					}),
+				})
+				.run()
+		}
 
 		return{
 
@@ -849,6 +871,32 @@ export async function updateProductService(
 			})
 
 			uploaded.push(media)
+		}
+
+		if (adminId) {
+			db.insert(adminLogs)
+				.values({
+					adminId,
+					action: "PRODUCT_UPDATED",
+					entity: "product",
+					entityId: data.id,
+					description: `محصول «${data.name}» ویرایش شد.`,
+					metadata: JSON.stringify({
+						before: {
+							name: existing.name,
+							price: existing.price,
+							stock: existing.stock,
+							status: existing.status,
+						},
+						after: {
+							name: data.name,
+							price: data.price,
+							stock: data.stock,
+							status: data.status,
+						},
+					}),
+				})
+				.run()
 		}
 
 		return {

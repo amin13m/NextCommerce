@@ -217,6 +217,11 @@ export async function adjustStockRepository(
         entity: "product",
         entityId: input.productId,
         description: `موجودی «${current.name}» از ${before} به ${after} تغییر کرد.`,
+        metadata: JSON.stringify({
+          before: { stock: before },
+          after: { stock: after },
+          reason: input.reason || input.mode,
+        }),
       })
       .run()
 

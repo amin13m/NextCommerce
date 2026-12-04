@@ -132,6 +132,9 @@ export async function setCustomerActiveService(
       description: `حساب مشتری «${customer.name}» ${
         isActive ? "فعال" : "غیرفعال"
       } شد.`,
+      metadata: JSON.stringify({
+        after: { isActive },
+      }),
     })
     .run()
 

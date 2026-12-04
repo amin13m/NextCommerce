@@ -26,7 +26,7 @@ export async function createCategoryAction(
 	_prevState: CategoryActionState,
 	formData: FormData
 ): Promise<CategoryActionState> {
-	await requireAdmin()
+	const admin = await requireAdmin()
 
 	try {
 		const input: CreateCategoryInput = {
@@ -75,7 +75,7 @@ export async function createCategoryAction(
 		}
 
 		const result =
-			await createCategoryService(input)
+			await createCategoryService(input, admin.id)
 
 		if (!result.success) {
 			return {
@@ -115,7 +115,7 @@ export async function updateCategoryAction(
 	_prevState: CategoryActionState,
 	formData: FormData
 ): Promise<CategoryActionState> {
-	await requireAdmin()
+	const admin = await requireAdmin()
 
 	try {
 		const id = Number(
@@ -179,7 +179,8 @@ export async function updateCategoryAction(
 		const result =
 			await updateCategoryService(
 				id,
-				input
+				input,
+				admin.id
 			)
 
 		if (!result.success) {
@@ -221,7 +222,7 @@ export async function updateCategoryAction(
 export async function deleteCategoryAction(
 	id: number
 ): Promise<CategoryActionState> {
-	await requireAdmin()
+	const admin = await requireAdmin()
 
 	try {
 		if (!Number.isInteger(id) || id <= 0) {
@@ -233,7 +234,7 @@ export async function deleteCategoryAction(
 		}
 
 		const result =
-			await deleteCategoryService(id)
+			await deleteCategoryService(id, admin.id)
 
 		if (!result.success) {
 			return {

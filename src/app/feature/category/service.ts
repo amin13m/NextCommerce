@@ -16,6 +16,9 @@ import {
 	generateCategorySlug,
 } from "./slug"
 
+import { db } from "@/db"
+import { adminLogs } from "@/db/schema"
+
 import type {
 	AdminCategoryItem,
 	Category,
@@ -178,7 +181,8 @@ export async function getCategoryBySlugService(
    ========================================================================== */
 
 export async function createCategoryService(
-	input: CreateCategoryInput
+	input: CreateCategoryInput,
+	adminId?: number
 ) {
 
 	try {
@@ -279,6 +283,26 @@ export async function createCategoryService(
 			})
 
 
+		if (adminId) {
+			db.insert(adminLogs)
+				.values({
+					adminId,
+					action: "CATEGORY_CREATED",
+					entity: "category",
+					entityId: category.id,
+					description: `دسته‌بندی «${category.name}» ایجاد شد.`,
+					metadata: JSON.stringify({
+						after: {
+							name: category.name,
+							slug: category.slug,
+							parentId: category.parentId,
+							isActive: category.isActive,
+						},
+					}),
+				})
+				.run()
+		}
+
 		return {
 			success: true,
 			category:
@@ -289,7 +313,6 @@ export async function createCategoryService(
 		}
 
 	} catch (error) {
-
 		console.error(
 			"[createCategoryService]",
 			error
@@ -311,7 +334,8 @@ export async function createCategoryService(
 
 export async function updateCategoryService(
 	id: number,
-	input: UpdateCategoryInput
+	input: UpdateCategoryInput,
+	adminId?: number
 ) {
 
 	try {
@@ -510,6 +534,33 @@ export async function updateCategoryService(
 		}
 
 
+		if (adminId) {
+			db.insert(adminLogs)
+				.values({
+					adminId,
+					action: "CATEGORY_UPDATED",
+					entity: "category",
+					entityId: category.id,
+					description: `دسته‌بندی «${category.name}» ویرایش شد.`,
+					metadata: JSON.stringify({
+						before: {
+							name: existing.name,
+							slug: existing.slug,
+							parentId: existing.parentId,
+							isActive: existing.isActive,
+						},
+						after: {
+							name: category.name,
+							slug: category.slug,
+							parentId: category.parentId,
+							isActive: category.isActive,
+						},
+					}),
+				})
+				.run()
+		}
+
+
 		const productCount =
 			await getCategoryProductCountRepository(
 				category.id
@@ -547,7 +598,8 @@ export async function updateCategoryService(
    ========================================================================== */
 
 export async function deleteCategoryService(
-	id: number
+	id: number,
+	adminId?: number
 ) {
 
 	try {
@@ -589,6 +641,26 @@ export async function deleteCategoryService(
 				message:
 					"حذف دسته‌بندی انجام نشد.",
 			}
+		}
+
+
+		if (adminId) {
+			db.insert(adminLogs)
+				.values({
+					adminId,
+					action: "CATEGORY_DELETED",
+					entity: "category",
+					entityId: id,
+					description: `دسته‌بندی «${category.name}» حذف شد.`,
+					metadata: JSON.stringify({
+						before: {
+							name: category.name,
+							slug: category.slug,
+							parentId: category.parentId,
+						},
+					}),
+				})
+				.run()
 		}
 
 

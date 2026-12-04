@@ -24,7 +24,7 @@ export async function createProductAction(
   formData: FormData
 ): Promise<CreateProductActionState> {
   // Authorization must be enforced at the mutation boundary.
-  await requireAdmin();
+  const admin = await requireAdmin();
 
   try {
     const images = formData
@@ -49,7 +49,7 @@ export async function createProductAction(
       categories: formData.getAll("categories"),
       tags: formData.getAll("tags"),
       images,
-    });
+    }, admin.id);
 
     if (!result.success) {
       return {
