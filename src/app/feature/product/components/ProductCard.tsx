@@ -2,10 +2,13 @@
 
 import Image from "next/image"
 import Link from "next/link"
-import { Heart, ShoppingCart, Star } from "lucide-react"
+import { Star } from "lucide-react"
 import { useState } from "react"
 
-import { Badge, Button, Card } from "@/components/ui"
+import { Badge, Card } from "@/components/ui"
+
+import AddToCartButton from "@/app/feature/cart/components/AddToCartButton"
+import WishlistButton from "@/app/feature/wishlist/components/WishlistButton"
 
 import type { ProductCardData } from "../types"
 import { formatPrice, getFinalPrice } from "../utils"
@@ -66,15 +69,10 @@ export default function ProductCard({
         ================================== */}
 
         <div className="absolute inset-x-2 top-2 flex items-start justify-between gap-2 sm:inset-x-3 sm:top-3">
-          <Button
-            type="button"
-            variant="secondary"
-            size="icon"
+          <WishlistButton
+            productId={product.id}
             className="!h-9 !w-9 !min-h-0 !min-w-0 shrink-0 rounded-full bg-background/90 !p-0 shadow-sm backdrop-blur sm:!h-10 sm:!w-10"
-            aria-label="افزودن به علاقه‌مندی‌ها"
-          >
-            <Heart className="!h-2.5 !w-2.5 sm:!h-4 sm:!w-4" />
-          </Button>
+          />
 
           {discount > 0 && (
             <Badge
@@ -192,14 +190,12 @@ export default function ProductCard({
 
           {/* CART */}
 
-          <Button
-            type="button"
-            size="icon"
-            className="mt-2 h-9 w-full rounded-lg sm:h-9 sm:w-9 sm:float-left sm:mt-[-34px]"
-            aria-label="افزودن به سبد خرید"
-          >
-            <ShoppingCart className="h-4 w-4" />
-          </Button>
+          <AddToCartButton
+            productId={product.id}
+            iconOnly
+            label="افزودن به سبد خرید"
+            className="mt-2 h-9 w-full rounded-lg sm:float-left sm:mt-[-34px] sm:h-9 sm:w-9"
+          />
 
         </div>
 

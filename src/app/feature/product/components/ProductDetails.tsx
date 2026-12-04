@@ -5,19 +5,20 @@ import Image from "next/image"
 import {
   Check,
   ChevronLeft,
-  Heart,
   Minus,
   Package,
   Plus,
   RotateCcw,
   Share2,
   ShieldCheck,
-  ShoppingCart,
   Star,
   Truck,
 } from "lucide-react"
 
 import { Button, Card } from "@/components/ui"
+
+import AddToCartButton from "@/app/feature/cart/components/AddToCartButton"
+import WishlistButton from "@/app/feature/wishlist/components/WishlistButton"
 import { formatPrice, getFinalPrice } from "../utils"
 import type { ProductDetailData } from "../types"
 
@@ -39,7 +40,6 @@ export default function ProductDetails({ product }: ProductDetailsProps) {
 
   const [activeImage, setActiveImage] = useState(0)
   const [quantity, setQuantity] = useState(1)
-  const [favorite, setFavorite] = useState(false)
   const [activeTab, setActiveTab] = useState("description")
   const [selectedVariantId, setSelectedVariantId] = useState<number | null>(
     product.variants[0]?.id ?? null
@@ -278,24 +278,23 @@ export default function ProductDetails({ product }: ProductDetailsProps) {
                 </div>
               </div>
 
-              <Button className="h-12 w-full rounded-xl text-base font-semibold" disabled={!inStock}>
-                <ShoppingCart size={19} />
-                {inStock ? "افزودن به سبد خرید" : "ناموجود"}
-              </Button>
+              <AddToCartButton
+                productId={product.id}
+                variantId={selectedVariantId}
+                quantity={quantity}
+                disabled={!inStock}
+                label={inStock ? "افزودن به سبد خرید" : "ناموجود"}
+                className="h-12 w-full rounded-xl text-base font-semibold"
+              />
 
               <div className="grid grid-cols-2 gap-2">
-                <Button
+                <WishlistButton
+                  productId={product.id}
                   variant="outline"
+                  size="md"
+                  showLabel
                   className="h-11 rounded-xl"
-                  onClick={() => setFavorite((value) => !value)}
-                  type="button"
-                >
-                  <Heart
-                    size={17}
-                    className={favorite ? "fill-red-500 text-red-500" : ""}
-                  />
-                  علاقه‌مندی
-                </Button>
+                />
 
                 <Button
                   variant="outline"
@@ -412,10 +411,14 @@ export default function ProductDetails({ product }: ProductDetailsProps) {
             <p className="text-xs text-muted-foreground">قیمت نهایی</p>
             <p className="truncate font-bold text-primary">{formatPrice(finalPrice)} تومان</p>
           </div>
-          <Button className="h-11 shrink-0 rounded-xl px-6" disabled={!inStock} type="button">
-            <ShoppingCart size={18} />
-            {inStock ? "افزودن به سبد" : "ناموجود"}
-          </Button>
+          <AddToCartButton
+            productId={product.id}
+            variantId={selectedVariantId}
+            quantity={quantity}
+            disabled={!inStock}
+            label={inStock ? "افزودن به سبد" : "ناموجود"}
+            className="h-11 shrink-0 rounded-xl px-6"
+          />
         </div>
       </div>
     </main>
