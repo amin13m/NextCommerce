@@ -6,18 +6,42 @@ import { loginUserSchema, passwordSchema, registerUserSchema } from "./schema";
 import { cookies } from "next/headers";
 import { clearGuestCartCookie, readGuestCartToken } from "@/app/feature/cart/guest";
 import { mergeGuestCartIntoUser } from "@/app/feature/cart/service";
+import { getSecuritySettings } from "@/app/feature/settings/service";
 import type { SafeUser } from "./types";
 
 const authFailureMessage = "ایمیل یا رمز عبور اشتباه است."
 
-function sessionCookieOptions() {
+function sessionCookieOptions(days = 7) {
     return {
         httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
+        secure:false ,
+//        secure: process.env.NODE_ENV === "production",
         sameSite: "lax" as const,
         path: "/",
-        maxAge: 60 * 60 * 24 * 7
+        maxAge: 60 * 60 * 24 * days
     }
+}
+
+function passwordMeetsPolicy(
+    password: string,
+    minimumLength: number,
+    requireComplex: boolean
+): string | null {
+    if (password.length < minimumLength) {
+        return `رمز عبور باید حداقل ${minimumLength} کاراکتر باشد.`
+    }
+
+    if (
+        requireComplex &&
+        !(
+            /[A-Za-z\u0600-\u06FF]/.test(password) &&
+            /\d/.test(password)
+        )
+    ) {
+        return "رمز عبور باید شامل حرف و رقم باشد."
+    }
+
+    return null
 }
 
 function toSafeUser(user: {
@@ -40,7 +64,12 @@ function toSafeUser(user: {
         wallet: user.wallet,
         isActive: user.isActive,
         avatarUrl: user.avatarUrl ?? null,
-        createdAt: user.createdAt
+        createdAt: user.createdAt,
+        roles: [],
+        permissions: [],
+        isSuperAdmin: false,
+        isStaff: false,
+        staffActive: false
     }
 }
 
@@ -66,6 +95,24 @@ export async function register(input:unknown) {
     if(!res.success) return{success :false , errors: res.error.flatten()}
 
     const data = res.data
+    const security = await getSecuritySettings()
+
+    if (!security.allowRegistration) {
+        return {
+            success: false,
+            massage: "ثبت‌نام کاربران جدید در حال حاضر غیرفعال است."
+        }
+    }
+
+    const passwordError = passwordMeetsPolicy(
+        data.password,
+        security.minPasswordLength,
+        security.requireComplexPassword
+    )
+
+    if (passwordError) {
+        return { success: false, massage: passwordError }
+    }
 
     const existingUser = await findUserByEmail(data.email)
     if(existingUser) return {success :false , massage : "این ایمیل قبلاً ثبت شده است."}
@@ -78,7 +125,7 @@ export async function register(input:unknown) {
     }))[0]
 
     const sessionId = getSessionId()
-    const expiresAt = getSessionExpiry()
+    const expiresAt = getSessionExpiry(security.sessionDays)
 
     await createSession({
         sessionId,
@@ -86,7 +133,7 @@ export async function register(input:unknown) {
         expiresAt
     })
 
-    ;(await cookies()).set("session_id", sessionId, sessionCookieOptions())
+    ;(await cookies()).set("session_id", sessionId, sessionCookieOptions(security.sessionDays))
 
     await attachGuestCart(user.id)
 
@@ -118,8 +165,9 @@ export async function login(input:unknown) {
 
     if(!validPassword) return {success :false , massage : authFailureMessage}
 
+    const security = await getSecuritySettings()
     const sessionId = getSessionId()
-    const expiresAt = getSessionExpiry()
+    const expiresAt = getSessionExpiry(security.sessionDays)
 
     await createSession({
         sessionId,
@@ -127,7 +175,7 @@ export async function login(input:unknown) {
         expiresAt
     })
 
-    ;(await cookies()).set("session_id", sessionId, sessionCookieOptions())
+    ;(await cookies()).set("session_id", sessionId, sessionCookieOptions(security.sessionDays))
 
     await attachGuestCart(existingUser.id)
 
@@ -158,6 +206,17 @@ export async function changePassword( currentPassword :string , newPassword :str
     if(!validPassword) return {success :false , massage : "رمز عبور فعلی اشتباه است."}
 
     if (newPassword !== confirm) return {success :false , massage : "رمز عبور جدید و تأیید آن یکسان نیستند."}
+
+    const security = await getSecuritySettings()
+    const passwordError = passwordMeetsPolicy(
+        newPassword,
+        security.minPasswordLength,
+        security.requireComplexPassword
+    )
+
+    if (passwordError) {
+        return { success: false, massage: passwordError }
+    }
 
     const res = passwordSchema.safeParse(newPassword)
     if(!res.success) return{success :false , errors: res.error.flatten()}

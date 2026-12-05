@@ -12,7 +12,7 @@ import {
 import { PageHeader } from "@/components/admin/ui"
 import { Card, CardContent } from "@/components/ui"
 
-import { requireSuperAdmin } from "@/app/feature/auth/auth"
+import { requirePermission } from "@/app/feature/auth/auth"
 import { getAuditLogDetail } from "@/app/feature/audit/service"
 import { formatJalaliDateTime } from "@/lib/format"
 
@@ -33,7 +33,7 @@ export default async function AuditLogDetailPage({
 }: {
   params: Promise<{ id: string }>
 }) {
-  await requireSuperAdmin()
+  await requirePermission("audit.view")
 
   const { id } = await params
   const logId = Number(id)

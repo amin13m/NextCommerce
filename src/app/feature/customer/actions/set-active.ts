@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 
-import { requireAdmin } from "@/app/feature/auth/auth"
+import { requirePermission } from "@/app/feature/auth/auth"
 
 import { setCustomerActiveService } from "../service"
 import type { CustomerMutationResult } from "../types"
@@ -11,7 +11,7 @@ export async function setCustomerActiveAction(
   id: number,
   isActive: boolean
 ): Promise<CustomerMutationResult> {
-  const admin = await requireAdmin()
+  const admin = await requirePermission("customers.update")
 
   const result = await setCustomerActiveService(
     { id, isActive },

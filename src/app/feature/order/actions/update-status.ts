@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 
-import { requireAdmin } from "@/app/feature/auth/auth"
+import { requireAnyPermission } from "@/app/feature/auth/auth"
 
 import { updateOrderStatusSchema } from "../schema"
 import {
@@ -14,7 +14,22 @@ export async function updateOrderStatusAction(
   _prevState: OrderMutationResult,
   formData: FormData
 ): Promise<OrderMutationResult> {
-  const admin = await requireAdmin()
+  const requestedStatus = String(formData.get("status") ?? "")
+
+  /**
+   * Physical shipping transitions are covered by the shipping permission.
+   * Other workflow transitions require order processing access.
+   */
+  const admin =
+    requestedStatus === "shipped" || requestedStatus === "delivered"
+      ? await requireAnyPermission([
+          "shipping.update_status",
+          "orders.process",
+        ])
+      : await requireAnyPermission([
+          "orders.process",
+          "orders.approve",
+        ])
 
   const parsed = updateOrderStatusSchema.safeParse({
     orderId: formData.get("orderId"),

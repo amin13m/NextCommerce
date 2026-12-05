@@ -13,6 +13,7 @@ import {
 } from "@/components/ui"
 
 import { EmptyState, PageHeader, Pagination } from "@/components/admin/ui"
+import { requirePermission } from "@/app/feature/auth/auth"
 
 import { getAdminOrders } from "@/app/feature/order/service"
 import { orderListQuerySchema } from "@/app/feature/order/schema"
@@ -85,6 +86,8 @@ function first(value: string | string[] | undefined): string | undefined {
 export default async function AdminOrdersPage({
   searchParams,
 }: PageProps) {
+  await requirePermission("orders.view")
+
   const params = await searchParams
 
   const parsed = orderListQuerySchema.safeParse({

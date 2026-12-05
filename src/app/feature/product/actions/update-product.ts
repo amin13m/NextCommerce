@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 
-import { requireAdmin } from "@/app/feature/auth/auth"
+import { requirePermission } from "@/app/feature/auth/auth"
 
 import { updateProductService } from "../service"
 import type { ProductMutationResult } from "../types"
@@ -32,7 +32,7 @@ export async function updateProductAction(
   _prevState: ProductMutationResult,
   formData: FormData
 ): Promise<ProductMutationResult> {
-  const admin = await requireAdmin()
+  const admin = await requirePermission("products.update")
 
   const images = formData
     .getAll("images")

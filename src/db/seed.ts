@@ -25,9 +25,12 @@ import {
   couponUsages,
   inventoryLogs,
   adminLogs,
+  staffProfiles,
+  userRoles,
 } from "./schema"
 import { hashPassword } from "@/app/feature/auth/password"
 import { NewMedia } from "@/app/feature/media/types"
+import { seedRbac } from "./rbac-seed"
 
 async function seed() {
   console.log("🌱 FULL PRODUCTION SEED STARTING ...")
@@ -59,6 +62,9 @@ async function seed() {
   await db.delete(notifications)
   await db.delete(sessions)
 
+  await db.delete(userRoles)
+  await db.delete(staffProfiles)
+
   await db.delete(users)
   const defaultPasswordHash = await hashPassword("123456");
   /* ================= USERS ================= */
@@ -78,6 +84,9 @@ async function seed() {
   )
 
   const allUsers = await db.select().from(users)
+
+  /* ================= RBAC ================= */
+  await seedRbac()
 
   /* ================= ADDRESSES ================= */
   await db.insert(addresses).values(

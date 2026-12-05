@@ -14,6 +14,7 @@ import {
 } from "@/components/ui"
 
 import { EmptyState, PageHeader, Pagination } from "@/components/admin/ui"
+import { requirePermission } from "@/app/feature/auth/auth"
 import ProductRowActions from "@/app/feature/product/components/ProductRowActions"
 
 import { getAdminProducts } from "@/app/feature/product/service"
@@ -84,6 +85,8 @@ function StockBadge({ item }: { item: AdminProductListItem }) {
 export default async function AdminProductsPage({
   searchParams,
 }: PageProps) {
+  await requirePermission("products.view")
+
   const params = await searchParams
 
   const rawSort = first(params.sortBy)

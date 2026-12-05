@@ -3,6 +3,7 @@ import { ArrowLeft, CreditCard, Search } from "lucide-react"
 
 import { Button, Input, Select } from "@/components/ui"
 import { EmptyState, PageHeader, Pagination } from "@/components/admin/ui"
+import { requirePermission } from "@/app/feature/auth/auth"
 
 import { adminPaymentQuerySchema } from "@/app/feature/payment/schema"
 import { getAdminPayments } from "@/app/feature/payment/service"
@@ -29,6 +30,8 @@ const providerLabels: Record<string, string> = {
 }
 
 export default async function AdminPaymentsPage({ searchParams }: PageProps) {
+  await requirePermission("payments.view")
+
   const params = await searchParams
 
   const parsed = adminPaymentQuerySchema.safeParse({

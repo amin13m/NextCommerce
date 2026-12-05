@@ -1,9 +1,12 @@
 import CategoryForm from "@/app/feature/category/components/CategoryForm"
+import { requirePermission } from "@/app/feature/auth/auth"
 import { getAdminCategoriesService } from "@/app/feature/category/service"
 
 export const dynamic = "force-dynamic"
 
 export default async function NewCategoryPage() {
+  await requirePermission("categories.create")
+
   const categories = await getAdminCategoriesService()
 
   return (

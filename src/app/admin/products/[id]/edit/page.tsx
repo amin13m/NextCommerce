@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation"
 
-import { requireAdmin } from "@/app/feature/auth/auth"
+import { requirePermission } from "@/app/feature/auth/auth"
 import { getCategoriesService } from "@/app/feature/category/service"
 import EditProductForm from "@/app/feature/product/components/EditProductForm"
 import { getAdminProductDetail } from "@/app/feature/product/service"
@@ -12,7 +12,7 @@ export default async function EditProductPage({
 }: {
   params: Promise<{ id: string }>
 }) {
-  await requireAdmin()
+  await requirePermission("products.update")
 
   const { id } = await params
   const productId = Number(id)

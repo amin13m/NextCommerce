@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 
-import { requireSuperAdmin } from "@/app/feature/auth/auth"
+import { requirePermission } from "@/app/feature/auth/auth"
 
 import { cleanupAuditLogs } from "../service"
 import type { AuditCleanupState } from "../types"
@@ -11,7 +11,7 @@ export async function cleanupAuditLogsAction(
   _prevState: AuditCleanupState,
   formData: FormData
 ): Promise<AuditCleanupState> {
-  const admin = await requireSuperAdmin()
+  const admin = await requirePermission("audit.cleanup")
 
   const result = await cleanupAuditLogs(
     {

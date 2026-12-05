@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 
-import { requireAdmin } from "@/app/feature/auth/auth"
+import { requirePermission } from "@/app/feature/auth/auth"
 
 import { deleteProductService } from "../service"
 import type { ProductMutationResult } from "../types"
@@ -10,7 +10,7 @@ import type { ProductMutationResult } from "../types"
 export async function deleteProductAction(
   id: number
 ): Promise<ProductMutationResult> {
-  const admin = await requireAdmin()
+  const admin = await requirePermission("products.delete")
 
   const result = await deleteProductService(id, admin.id)
 

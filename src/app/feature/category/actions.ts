@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 
-import { requireAdmin } from "@/app/feature/auth/auth"
+import { requirePermission } from "@/app/feature/auth/auth"
 
 import {
 	createCategoryService,
@@ -26,7 +26,7 @@ export async function createCategoryAction(
 	_prevState: CategoryActionState,
 	formData: FormData
 ): Promise<CategoryActionState> {
-	const admin = await requireAdmin()
+	const admin = await requirePermission("categories.create")
 
 	try {
 		const input: CreateCategoryInput = {
@@ -115,7 +115,7 @@ export async function updateCategoryAction(
 	_prevState: CategoryActionState,
 	formData: FormData
 ): Promise<CategoryActionState> {
-	const admin = await requireAdmin()
+	const admin = await requirePermission("categories.update")
 
 	try {
 		const id = Number(
@@ -222,7 +222,7 @@ export async function updateCategoryAction(
 export async function deleteCategoryAction(
 	id: number
 ): Promise<CategoryActionState> {
-	const admin = await requireAdmin()
+	const admin = await requirePermission("categories.delete")
 
 	try {
 		if (!Number.isInteger(id) || id <= 0) {
@@ -272,7 +272,7 @@ export async function deleteCategoryAction(
 export async function getCategoryAction(
 	id: number
 ): Promise<CategoryActionState> {
-	await requireAdmin()
+	await requirePermission("categories.view")
 
 	try {
 		if (!Number.isInteger(id) || id <= 0) {
@@ -317,7 +317,7 @@ export async function getCategoryAction(
    ========================================================================== */
 
 export async function getCategoriesAction(): Promise<CategoryActionState> {
-	await requireAdmin()
+	await requirePermission("categories.view")
 
 	try {
 		const categories =

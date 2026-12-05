@@ -4,10 +4,9 @@ export const getSessionId = () =>
     crypto.randomUUID() 
 
 
-export function getSessionExpiry(){
+export function getSessionExpiry(days = 7){
     const now = new Date()
-    //7 days
-    now.setDate(now.getDate() + 7)
+    now.setDate(now.getDate() + days)
 
     return now
 }

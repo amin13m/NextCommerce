@@ -1,10 +1,24 @@
 import { db } from "@/db"
-import { media, sessions, users } from "@/db/schema"
-import { and, eq, ne } from "drizzle-orm"
+import {
+    media,
+    permissions,
+    rolePermissions,
+    roles,
+    sessions,
+    staffProfiles,
+    userRoles,
+    users,
+} from "@/db/schema"
+import { and, eq, isNull, ne } from "drizzle-orm"
+import type { SafeUser, SafeUserRole } from "./types"
 
 
-export const findUserById = async(id :number)=>
-    await db
+/**
+ * Loads the user together with the effective database-driven RBAC context.
+ * Authorization never trusts the legacy `users.role` column.
+ */
+export const findUserById = async (id: number): Promise<SafeUser | null> => {
+    const user = await db
         .select({
             id: users.id,
             name: users.name,
@@ -21,6 +35,99 @@ export const findUserById = async(id :number)=>
         .where(eq(users.id, id))
         .limit(1)
         .then((rows) => rows[0] ?? null)
+
+    if (!user) return null
+
+    const [staffRow, assignmentRows] = await Promise.all([
+        db
+            .select({ isActive: staffProfiles.isActive })
+            .from(staffProfiles)
+            .where(eq(staffProfiles.userId, id))
+            .limit(1)
+            .then((rows) => rows[0] ?? null),
+
+        db
+            .select({
+                roleId: roles.id,
+                roleKey: roles.key,
+                roleName: roles.name,
+                roleIsSuperAdmin: roles.isSuperAdmin,
+                permissionKey: permissions.key,
+            })
+            .from(userRoles)
+            .innerJoin(roles, eq(roles.id, userRoles.roleId))
+            .leftJoin(
+                rolePermissions,
+                eq(rolePermissions.roleId, roles.id)
+            )
+            .leftJoin(
+                permissions,
+                eq(permissions.id, rolePermissions.permissionId)
+            )
+            .where(
+                and(
+                    eq(userRoles.userId, id),
+                    eq(userRoles.isActive, true),
+                    isNull(roles.deletedAt)
+                )
+            ),
+    ])
+
+    const roleMap = new Map<number, SafeUserRole>()
+
+    for (const row of assignmentRows) {
+        if (!roleMap.has(row.roleId)) {
+            roleMap.set(row.roleId, {
+                id: row.roleId,
+                key: row.roleKey,
+                name: row.roleName,
+                isSuperAdmin: Boolean(row.roleIsSuperAdmin),
+            })
+        }
+    }
+
+    const isStaff = Boolean(staffRow) || assignmentRows.length > 0
+    const staffActive = staffRow
+        ? Boolean(staffRow.isActive)
+        : assignmentRows.length > 0
+
+    const roleList = Array.from(roleMap.values())
+    const isSuperAdmin =
+        staffActive && roleList.some((role) => role.isSuperAdmin)
+
+    let permissionKeys: string[] = []
+
+    if (staffActive) {
+        if (isSuperAdmin) {
+            const rows = await db
+                .select({ key: permissions.key })
+                .from(permissions)
+                .orderBy(permissions.sortOrder, permissions.id)
+
+            permissionKeys = rows.map((row) => row.key)
+        } else {
+            permissionKeys = Array.from(
+                new Set(
+                    assignmentRows
+                        .map((row) => row.permissionKey)
+                        .filter(
+                            (key): key is string =>
+                                typeof key === "string" && key.length > 0
+                        )
+                )
+            )
+        }
+    }
+
+    return {
+        ...user,
+        roles: staffActive ? roleList : [],
+        permissions: permissionKeys,
+        isSuperAdmin,
+        isStaff,
+        staffActive,
+    }
+}
 
 
 export const findUserByEmail = async(email :string)=>

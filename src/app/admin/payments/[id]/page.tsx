@@ -4,6 +4,7 @@ import { ArrowRight, History, ReceiptText, ShieldAlert } from "lucide-react"
 
 import { PageHeader } from "@/components/admin/ui"
 import { Card, CardContent } from "@/components/ui"
+import { requirePermission } from "@/app/feature/auth/auth"
 
 import RefundPaymentButton from "@/app/feature/payment/components/RefundPaymentButton"
 import CollectCodPaymentButton from "@/app/feature/payment/components/CollectCodPaymentButton"
@@ -40,6 +41,8 @@ export default async function AdminPaymentDetailPage({
 }: {
   params: Promise<{ id: string }>
 }) {
+  await requirePermission("payments.view")
+
   const { id } = await params
   const paymentId = Number(id)
 

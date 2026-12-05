@@ -12,6 +12,7 @@ import {
 } from "@/components/ui"
 
 import { EmptyState, PageHeader, Pagination } from "@/components/admin/ui"
+import { requirePermission } from "@/app/feature/auth/auth"
 
 import { getAdminCustomers } from "@/app/feature/customer/service"
 import { customerListQuerySchema } from "@/app/feature/customer/schema"
@@ -34,6 +35,8 @@ function first(value: string | string[] | undefined): string | undefined {
 export default async function AdminCustomersPage({
   searchParams,
 }: PageProps) {
+  await requirePermission("customers.view")
+
   const params = await searchParams
 
   const parsed = customerListQuerySchema.safeParse({

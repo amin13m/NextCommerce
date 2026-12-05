@@ -63,23 +63,66 @@ export async function requireUser(next?: string) {
 }
 
 
+/**
+ * Any active staff member with at least one effective permission may enter the
+ * admin panel. The specific page/action boundary still checks permissions.
+ */
 export async function requireAdmin() {
     const user = await requireUser()
-    if( user.role === "admin" ) return user
-    if( user.role === "super_admin" ) return user
 
-    forbidden()
+    if (!user.isStaff || !user.staffActive) {
+        forbidden()
+    }
+
+    if (user.isSuperAdmin) return user
+
+    if (user.roles.length === 0 || user.permissions.length === 0) {
+        forbidden()
+    }
+
+    return user
+}
+
+
+export function hasPermission(user: SafeUser, permission: string) {
+    return user.isSuperAdmin || user.permissions.includes(permission)
 }
 
 
 /**
- * Audit-log access is intentionally stricter than ordinary admin access.
- * Every server-side read and mutation must call this boundary independently.
+ * Centralized permission boundary. Every sensitive Server Action, API route
+ * and mutation service must call this independently of UI visibility.
+ */
+export async function requirePermission(permission: string) {
+    const user = await requireAdmin()
+
+    if (!hasPermission(user, permission)) {
+        forbidden()
+    }
+
+    return user
+}
+
+
+export async function requireAnyPermission(permissions: string[]) {
+    const user = await requireAdmin()
+
+    if (!permissions.some((permission) => hasPermission(user, permission))) {
+        forbidden()
+    }
+
+    return user
+}
+
+
+/**
+ * Reserved for the highest-risk operations (role management and audit
+ * cleanup). The database super admin role is the only source of this flag.
  */
 export async function requireSuperAdmin() {
-    const user = await requireUser()
+    const user = await requireAdmin()
 
-    if (user.role !== "super_admin") {
+    if (!user.isSuperAdmin) {
         forbidden()
     }
 

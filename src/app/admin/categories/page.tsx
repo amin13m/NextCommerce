@@ -8,6 +8,7 @@ import {
 import { Button } from "@/components/ui"
 
 import { EmptyState, PageHeader } from "@/components/admin/ui"
+import { requirePermission } from "@/app/feature/auth/auth"
 import DeleteCategoryButton from "@/app/feature/category/components/DeleteCategoryButton"
 
 import { getAdminCategoriesService } from "@/app/feature/category/service"
@@ -80,6 +81,8 @@ function orderCategories(
 }
 
 export default async function AdminCategoriesPage() {
+  await requirePermission("categories.view")
+
   const categories = await getAdminCategoriesService()
   const ordered = orderCategories(categories)
 

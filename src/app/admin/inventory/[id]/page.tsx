@@ -4,6 +4,7 @@ import { notFound } from "next/navigation"
 import { ArrowRight, History } from "lucide-react"
 
 import { PageHeader } from "@/components/admin/ui"
+import { requirePermission } from "@/app/feature/auth/auth"
 import InventoryAdjustForm from "@/app/feature/inventory/components/InventoryAdjustForm"
 
 import { getInventoryHistory } from "@/app/feature/inventory/service"
@@ -30,6 +31,8 @@ export default async function InventoryHistoryPage({
 }: {
   params: Promise<{ id: string }>
 }) {
+  await requirePermission("inventory.view")
+
   const { id } = await params
   const productId = Number(id)
 

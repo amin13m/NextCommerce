@@ -9,7 +9,7 @@ import {
 } from "@/components/ui"
 import { EmptyState, PageHeader, Pagination } from "@/components/admin/ui"
 
-import { requireSuperAdmin } from "@/app/feature/auth/auth"
+import { requirePermission } from "@/app/feature/auth/auth"
 import { getAuditLogs } from "@/app/feature/audit/service"
 import { auditLogQuerySchema } from "@/app/feature/audit/schema"
 import AuditCleanupForm from "@/app/feature/audit/components/AuditCleanupForm"
@@ -32,7 +32,7 @@ export default async function AuditLogsPage({
   searchParams,
 }: PageProps) {
   // Independent authorization on every read, not just hidden navigation.
-  await requireSuperAdmin()
+  await requirePermission("audit.view")
 
   const params = await searchParams
 

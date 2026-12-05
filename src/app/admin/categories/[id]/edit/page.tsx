@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation"
 
 import CategoryForm from "@/app/feature/category/components/CategoryForm"
+import { requirePermission } from "@/app/feature/auth/auth"
 import {
   getAdminCategoriesService,
   getAdminCategoryService,
@@ -13,6 +14,8 @@ export default async function EditCategoryPage({
 }: {
   params: Promise<{ id: string }>
 }) {
+  await requirePermission("categories.update")
+
   const { id } = await params
   const categoryId = Number(id)
 

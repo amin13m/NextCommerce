@@ -1,6 +1,6 @@
 "use server";
 
-import { requireAdmin } from "@/app/feature/auth/auth";
+import { requirePermission } from "@/app/feature/auth/auth";
 import { createProductService } from "../service";
 import type { CreateProductActionState } from "../types";
 
@@ -24,7 +24,7 @@ export async function createProductAction(
   formData: FormData
 ): Promise<CreateProductActionState> {
   // Authorization must be enforced at the mutation boundary.
-  const admin = await requireAdmin();
+  const admin = await requirePermission("products.create");
 
   try {
     const images = formData
