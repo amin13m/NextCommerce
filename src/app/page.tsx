@@ -10,19 +10,22 @@ import CategoryScrollNav from "../components/home/CategoryScrollNav"
 
 import { getFeaturedProducts } from "./feature/product/service"
 import { getCategoriesService } from "./feature/category/service"
+import { getActiveBanners } from "./feature/banner/service"
 import { cn } from "@/lib/utils"
 
 export default async function Home() {
-  const [products, categories] = await Promise.all([
+  const [products, categories, heroBanner, promoBanner] = await Promise.all([
     getFeaturedProducts(),
     getCategoriesService(),
+    getActiveBanners("hero"),
+    getActiveBanners("promotional"),
   ])
 
   return (
     <>
       <main className="w-full min-w-0 max-w-full overflow-x-clip">
         {/* Hero */}
-        <HeroSection />
+        <HeroSection banner={heroBanner[0] ?? null} />
 
         {/* Trust */}
         <TrustSection />
@@ -66,7 +69,7 @@ export default async function Home() {
               <div className="min-w-0 max-w-full overflow-x-clip">
                 <FeaturedProducts products={products} />
 
-                <PromoBanner />
+                <PromoBanner banner={promoBanner[0] ?? null} />
               </div>
             </div>
           </Container>

@@ -3,8 +3,13 @@ import { ArrowLeft } from "lucide-react"
 
 import Container from "@/components/layouts/Container"
 import { Button, Badge } from "@/components/ui"
+import type { StorefrontBanner } from "@/app/feature/banner/types"
 
-export default function PromoBanner() {
+export default function PromoBanner({
+  banner,
+}: {
+  banner?: StorefrontBanner | null
+}) {
   return (
     <section className="py-8 sm:py-10 lg:py-12 ">
       <Container>
@@ -18,12 +23,14 @@ export default function PromoBanner() {
     w-full
     sm:w-[70%]
     lg:w-[62%]
-    bg-[url('/uploads/rog.webp')]
     bg-cover
     bg-center
     bg-no-repeat
 
   "
+            style={{
+              backgroundImage: `url('${banner?.imageUrl || "/uploads/rog.webp"}')`,
+            }}
           >
             <div
               className="
@@ -50,16 +57,20 @@ export default function PromoBanner() {
                 </Badge>
 
                 <h2 className="text-3xl font-bold leading-tight sm:text-4xl lg:text-5xl">
-                  تا
-                  <span className="text-primary">
-                    {" "}۳۰٪ تخفیف
-                  </span>
-                  {" روی محصولات منتخب"}
+                  {banner?.title ? (
+                    banner.title
+                  ) : (
+                    <>
+                      تا
+                      <span className="text-primary"> ۳۰٪ تخفیف</span> روی
+                      محصولات منتخب
+                    </>
+                  )}
                 </h2>
 
                 <p className="max-w-lg text-base leading-8 text-muted-foreground">
-                  جدیدترین محصولات را با قیمت ویژه تهیه کنید. این پیشنهاد برای
-                  مدت محدود فعال است.
+                  {banner?.subtitle ||
+                    "جدیدترین محصولات را با قیمت ویژه تهیه کنید. این پیشنهاد برای مدت محدود فعال است."}
                 </p>
 
                 <div className="flex flex-col gap-3 sm:flex-row sm:min-w-[400px]">
@@ -69,7 +80,7 @@ export default function PromoBanner() {
                     asChild
                   >
                     <Link
-                      href="/products?discount=true"
+                      href={banner?.linkUrl || "/products?discount=true"}
                       className="flex items-center justify-center gap-2 whitespace-nowrap sm:min-w-[450px]"
                     >
                       <span>مشاهده محصولات تخفیف‌دار</span>

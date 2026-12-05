@@ -2,14 +2,20 @@ import Link from "next/link"
 import { ArrowLeft, ShieldCheck, Truck, RotateCcw } from "lucide-react"
 import { Button, Badge } from "@/components/ui"
 import Container from "@/components/layouts/Container"
+import type { StorefrontBanner } from "@/app/feature/banner/types"
 
-export default function HeroSection() {
+export default function HeroSection({
+  banner,
+}: {
+  banner?: StorefrontBanner | null
+}) {
   return (
     <section
       className="relative isolate overflow-hidden bg-cover bg-center bg-no-repeat lg:bg-fixed"
       style={{
-        backgroundImage:
-          "url('/uploads/asus-rog-strix-helios-black-1-1500x1500.jpg')",
+        backgroundImage: `url('${
+          banner?.imageUrl || "/uploads/asus-rog-strix-helios-black-1-1500x1500.jpg"
+        }')`,
         backgroundAttachment: "fixed",
       }}
     >
@@ -23,13 +29,19 @@ export default function HeroSection() {
 
             <div className="space-y-4">
               <h1 className="text-4xl font-bold leading-[1.2] sm:text-5xl lg:text-7xl">
-                خرید هوشمند،
-                <span className="block text-primary">تجربه‌ای متفاوت</span>
+                {banner?.title ? (
+                  banner.title
+                ) : (
+                  <>
+                    خرید هوشمند،
+                    <span className="block text-primary">تجربه‌ای متفاوت</span>
+                  </>
+                )}
               </h1>
 
               <p className="max-w-2xl text-base leading-8 text-muted-foreground sm:text-lg">
-                جدیدترین محصولات را با بهترین قیمت، ارسال سریع و ضمانت اصالت
-                کالا تجربه کنید.
+                {banner?.subtitle ||
+                  "جدیدترین محصولات را با بهترین قیمت، ارسال سریع و ضمانت اصالت کالا تجربه کنید."}
               </p>
             </div>
 
@@ -40,7 +52,7 @@ export default function HeroSection() {
                 asChild
               >
                 <Link
-                  href="/products"
+                  href={banner?.linkUrl || "/products"}
                   className="flex items-center justify-center gap-2 whitespace-nowrap"
                 >
                   <span>مشاهده محصولات</span>
