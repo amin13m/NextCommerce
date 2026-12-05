@@ -7,7 +7,12 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "seed": "tsx src/db/seed.ts"
+    "seed": "tsx src/db/seed.ts",
+    "test:rbac": "tsx scripts/rbac-integration-test.ts",
+    "test:settings": "tsx scripts/settings-integration-test.ts",
+    "test:phase3": "tsx scripts/phase3-integration-test.ts",
+    "test:phase4": "tsx scripts/phase4-integration-test.ts",
+    "test:phase5": "tsx scripts/phase5-integration-test.ts"
   },
   "dependencies": {
     "@faker-js/faker": "^10.4.0",

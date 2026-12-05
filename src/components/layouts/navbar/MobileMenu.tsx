@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useEffect, useState, useSyncExternalStore } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { createPortal } from "react-dom"
 import {
 	Menu,
@@ -38,6 +38,8 @@ export default function MobileMenu({
 }: MobileMenuProps) {
 
 	const [open, setOpen] = useState(false)
+	const panelRef = useRef<HTMLDivElement>(null)
+	const lastFocusedRef = useRef<HTMLElement | null>(null)
 	const mounted = useSyncExternalStore(
 		() => () => {},
 		() => true,
@@ -45,42 +47,131 @@ export default function MobileMenu({
 	)
 
 	useEffect(() => {
-		document.body.style.overflow = open ? "hidden" : ""
+		if (!open) return
+
+		// Removing a classic scrollbar would widen the viewport and shift fixed
+		// elements (e.g. the mobile product bar). Only lock when there is no
+		// scrollbar width to reclaim, which is the normal case on touch devices.
+		const scrollbarWidth =
+			window.innerWidth - document.documentElement.clientWidth
+
+		if (scrollbarWidth > 0) return
+
+		const previousOverflow = document.body.style.overflow
+		document.body.style.overflow = "hidden"
+
 		return () => {
-			document.body.style.overflow = ""
+			document.body.style.overflow = previousOverflow
+		}
+	}, [open])
+
+	useEffect(() => {
+		if (!open) {
+			lastFocusedRef.current?.focus()
+			return
+		}
+
+		lastFocusedRef.current =
+			document.activeElement instanceof HTMLElement
+				? document.activeElement
+				: null
+
+		const panel = panelRef.current
+		panel
+			?.querySelector<HTMLButtonElement>('button[aria-label="بستن منو"]')
+			?.focus()
+
+		const handleKeyDown = (event: KeyboardEvent) => {
+			if (event.key === "Escape") {
+				setOpen(false)
+				return
+			}
+
+			if (event.key !== "Tab" || !panel) return
+
+			const items = Array.from(
+				panel.querySelectorAll<HTMLElement>(
+					'a[href], button:not([disabled]), input, [tabindex]:not([tabindex="-1"])'
+				)
+			).filter((element) => element.offsetParent !== null)
+
+			if (items.length === 0) return
+
+			const first = items[0]
+			const last = items[items.length - 1]
+
+			if (event.shiftKey && document.activeElement === first) {
+				event.preventDefault()
+				last.focus()
+			} else if (!event.shiftKey && document.activeElement === last) {
+				event.preventDefault()
+				first.focus()
+			}
+		}
+
+		document.addEventListener("keydown", handleKeyDown)
+
+		return () => {
+			document.removeEventListener("keydown", handleKeyDown)
 		}
 	}, [open])
 
 	return (
 		<>
 
-			<Button variant="ghost" size="icon" className="lg:hidden" aria-label="منو" onClick={() => setOpen(true)}>
+			<Button
+				variant="ghost"
+				size="icon"
+				className="lg:hidden"
+				aria-label="منو"
+				aria-expanded={open}
+				aria-haspopup="dialog"
+				onClick={() => setOpen((value) => !value)}
+			>
 				<Menu className="h-5 w-5" />
 			</Button>
 
-			{mounted && open && createPortal(
-				<div className="fixed inset-0 z-50 lg:hidden">
+			{mounted && createPortal(
+				<div
+					className={`fixed inset-0 z-[80] overflow-hidden lg:hidden ${
+						open ? "pointer-events-auto" : "pointer-events-none"
+					}`}
+					inert={!open}
+				>
 
-					<div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setOpen(false)} />
+					<div
+						className={`absolute inset-0 touch-none bg-overlay transition-opacity duration-300 ${
+							open ? "opacity-100 backdrop-blur-[2px]" : "opacity-0"
+						}`}
+						onClick={() => setOpen(false)}
+					/>
 
-					<div className="absolute right-0 top-0 h-full w-[69vw] max-w-sm border-l border-border bg-background shadow-2xl">
+					<div
+						ref={panelRef}
+						role="dialog"
+						aria-modal="true"
+						aria-label="منو"
+						className={`absolute right-0 top-0 flex h-full w-[69vw] max-w-sm flex-col border-l border-border bg-background shadow-2xl transition-transform duration-300 ${
+							open ? "translate-x-0" : "translate-x-full"
+						}`}
+					>
 
-						<div className="flex h-16 items-center justify-between border-b border-border px-4">
+						<div className="flex h-16 shrink-0 items-center justify-between border-b border-border px-4">
 
 							<Link href="/" className="text-lg font-bold" onClick={() => setOpen(false)}>
 								Store
 							</Link>
 
-							<Button variant="ghost" size="icon" onClick={() => setOpen(false)}>
+							<Button variant="ghost" size="icon" aria-label="بستن منو" onClick={() => setOpen(false)}>
 								<X className="h-5 w-5" />
 							</Button>
 
 						</div>
 
 
-						<div className="flex h-[calc(100%-8rem)] flex-col">
+						<div className="flex min-h-0 flex-1 flex-col">
 
-							<div className="flex-1 overflow-y-auto p-4">
+							<div className="flex-1 overflow-y-auto overscroll-contain p-4">
 
 								{user ? (
 
@@ -90,13 +181,13 @@ export default function MobileMenu({
 
 <UserAvatar name={user.name} avatarUrl={user.avatarUrl} />
 
-											<div>
+											<div className="min-w-0 flex-1">
 
-												<p className="font-medium">
+												<p className="truncate font-medium">
 													{user.name}
 												</p>
 
-												<p className="text-sm text-muted-foreground">
+												<p className="truncate text-sm text-muted-foreground">
 													{user.email}
 												</p>
 
@@ -227,7 +318,7 @@ export default function MobileMenu({
 
 							{user && (
 
-								<div className="border-t border-border p-4">
+								<div className="shrink-0 border-t border-border p-4">
 
 									<form action={UserLogout}>
 
