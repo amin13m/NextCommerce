@@ -42,6 +42,8 @@ export type AdjustStockMode = "set" | "increment" | "decrement"
 
 export interface AdjustStockInput {
   productId: number
+  variantId?: number | null
+  warehouseId?: number | null
   mode: AdjustStockMode
   quantity: number
   reason?: string

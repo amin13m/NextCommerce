@@ -2,7 +2,10 @@
 
 import { revalidatePath } from "next/cache"
 
-import { requireAdmin } from "@/app/feature/auth/auth"
+import {
+  requireAnyPermission,
+  requirePermission,
+} from "@/app/feature/auth/auth"
 
 import { adjustStockService } from "../service"
 import type { InventoryMutationResult } from "../types"
@@ -11,11 +14,24 @@ export async function adjustStockAction(
   _prevState: InventoryMutationResult,
   formData: FormData
 ): Promise<InventoryMutationResult> {
-  const admin = await requireAdmin()
+  const admin =
+    String(formData.get("mode")) === "increment"
+      ? await requireAnyPermission([
+          "inventory.receive",
+          "inventory.adjust",
+        ])
+      : await requirePermission("inventory.adjust")
 
   const result = await adjustStockService(
     {
-      productId: formData.get("productId"),
+      productId:
+        formData.get("productId") ??
+        String(formData.get("stockKey") ?? "").split(":")[0],
+      variantId:
+        formData.get("variantId") ||
+        String(formData.get("stockKey") ?? "").split(":")[1] ||
+        undefined,
+      warehouseId: formData.get("warehouseId") || undefined,
       mode: formData.get("mode"),
       quantity: formData.get("quantity"),
       reason: formData.get("reason") || undefined,

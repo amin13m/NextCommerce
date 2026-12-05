@@ -20,9 +20,17 @@ const initialState: InventoryMutationResult = {
 export default function InventoryAdjustForm({
   productId,
   currentStock,
+  warehouses,
+  variants,
 }: {
   productId: number
   currentStock: number
+  warehouses?: Array<{ id: number; name: string; isDefault: boolean }>
+  variants?: Array<{
+    id: number
+    label: string
+    stock: number
+  }>
 }) {
   const router = useRouter()
   const [state, formAction, isPending] = useActionState(
@@ -59,6 +67,39 @@ export default function InventoryAdjustForm({
           <option value="decrement">کاهش</option>
           <option value="set">تنظیم مقدار</option>
         </Select>
+
+        {warehouses && warehouses.length > 0 && (
+          <Select
+            name="warehouseId"
+            defaultValue={
+              warehouses.find((warehouse) => warehouse.isDefault)?.id ?? ""
+            }
+            aria-label="انبار"
+            className="h-9 w-36 text-xs"
+          >
+            {warehouses.map((warehouse) => (
+              <option key={warehouse.id} value={warehouse.id}>
+                {warehouse.name}
+              </option>
+            ))}
+          </Select>
+        )}
+
+        {variants && variants.length > 0 && (
+          <Select
+            name="variantId"
+            defaultValue=""
+            aria-label="تنوع"
+            className="h-9 w-36 text-xs"
+          >
+            <option value="">محصول پایه</option>
+            {variants.map((variant) => (
+              <option key={variant.id} value={variant.id}>
+                {variant.label} ({variant.stock})
+              </option>
+            ))}
+          </Select>
+        )}
 
         <Input
           name="quantity"

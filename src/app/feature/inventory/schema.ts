@@ -8,6 +8,18 @@ export const inventoryListQuerySchema = z.object({
 
 export const adjustStockSchema = z.object({
   productId: z.coerce.number().int().positive(),
+  variantId: z
+    .preprocess(
+      (value) => (value === "" || value === null ? undefined : value),
+      z.coerce.number().int().positive().optional()
+    )
+    .optional(),
+  warehouseId: z
+    .preprocess(
+      (value) => (value === "" || value === null ? undefined : value),
+      z.coerce.number().int().positive().optional()
+    )
+    .optional(),
   mode: z.enum(["set", "increment", "decrement"]),
   quantity: z.coerce.number().int().min(0).max(1_000_000),
   reason: z.string().trim().max(200).optional(),

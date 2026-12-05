@@ -79,7 +79,17 @@ export default function EditProductForm({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() =>
+              router.push(`/admin/products/${product.id}/variants`)
+            }
+          >
+            مدیریت تنوع‌ها
+          </Button>
+
           <Button
             type="button"
             variant="ghost"

@@ -94,3 +94,78 @@ export interface DashboardData {
   lowStockCount: number
   outOfStockCount: number
 }
+
+/* ==========================================================================
+   ROLE / PERMISSION-AWARE OPERATIONS DASHBOARD
+   ========================================================================== */
+
+export type DashboardMetricTone =
+  | "primary"
+  | "success"
+  | "warning"
+  | "danger"
+  | "info"
+  | "muted"
+
+export interface DashboardMetric {
+  key: string
+  title: string
+  value: string
+  unit: string
+  href: string
+  tone: DashboardMetricTone
+}
+
+export interface DashboardTaskItem {
+  id: number
+  title: string
+  type: string
+  status: string
+  priority: string
+  dueDate: Date | null
+  isOverdue: boolean
+  relatedHref: string | null
+}
+
+export interface DashboardTaskGroup {
+  key: string
+  title: string
+  description: string
+  href: string
+  total: number
+  items: DashboardTaskItem[]
+}
+
+export interface DashboardQueueItem {
+  id: string
+  title: string
+  meta: string
+  href: string
+  tone?: DashboardMetricTone
+}
+
+export interface DashboardQueue {
+  key: string
+  title: string
+  description: string
+  href: string
+  emptyLabel: string
+  items: DashboardQueueItem[]
+}
+
+export interface DashboardActivityItem {
+  id: number
+  action: string
+  description: string | null
+  adminName: string | null
+  createdAt: Date | null
+}
+
+export interface OperationsDashboard {
+  metrics: DashboardMetric[]
+  taskGroups: DashboardTaskGroup[]
+  myTasks: DashboardTaskItem[]
+  queues: DashboardQueue[]
+  activity: DashboardActivityItem[]
+  showSales: boolean
+}

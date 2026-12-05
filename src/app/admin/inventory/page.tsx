@@ -14,12 +14,15 @@ import {
 } from "@/components/ui"
 
 import { EmptyState, PageHeader, Pagination } from "@/components/admin/ui"
+import { requirePermission } from "@/app/feature/auth/auth"
 import InventoryAdjustForm from "@/app/feature/inventory/components/InventoryAdjustForm"
 
 import {
   getInventoryList,
   getInventorySummary,
 } from "@/app/feature/inventory/service"
+import { getWarehouseOptions } from "@/app/feature/inventory/operations-service"
+import { getInventorySettings } from "@/app/feature/settings/service"
 import { inventoryListQuerySchema } from "@/app/feature/inventory/schema"
 import { formatNumber } from "@/lib/format"
 
@@ -36,6 +39,8 @@ function first(value: string | string[] | undefined): string | undefined {
 export default async function AdminInventoryPage({
   searchParams,
 }: PageProps) {
+  await requirePermission("inventory.view")
+
   const params = await searchParams
 
   const parsed = inventoryListQuerySchema.safeParse({
@@ -48,9 +53,11 @@ export default async function AdminInventoryPage({
     ? parsed.data
     : { filter: "all" as const, page: 1 }
 
-  const [result, summary] = await Promise.all([
+  const [result, summary, inventorySettings, warehouses] = await Promise.all([
     getInventoryList(query),
     getInventorySummary(),
+    getInventorySettings(),
+    getWarehouseOptions(),
   ])
 
   const search = query.search ?? ""
@@ -91,7 +98,25 @@ export default async function AdminInventoryPage({
     <div className="space-y-6">
       <PageHeader
         title="موجودی انبار"
-        description="پایش موجودی محصولات و ثبت تغییرات با تاریخچه کامل"
+        description={`پایش موجودی محصولات و ثبت تغییرات با تاریخچه کامل. آستانه کم‌موجودی: ${formatNumber(
+          inventorySettings.lowStockThreshold
+        )} عدد.`}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline" size="sm">
+              <Link href="/admin/inventory/receipts">رسید کالا</Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/admin/inventory/counts">شمارش</Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/admin/inventory/warehouses">انبارها</Link>
+            </Button>
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/admin/inventory/history">تاریخچه</Link>
+            </Button>
+          </div>
+        }
       />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -197,7 +222,9 @@ export default async function AdminInventoryPage({
               <tbody>
                 {result.items.map((item) => {
                   const out = item.stock <= 0
-                  const low = item.stock > 0 && item.stock <= 10
+                  const low =
+                    item.stock > 0 &&
+                    item.stock <= inventorySettings.lowStockThreshold
 
                   return (
                     <tr
@@ -237,6 +264,7 @@ export default async function AdminInventoryPage({
                         <InventoryAdjustForm
                           productId={item.id}
                           currentStock={item.stock}
+                          warehouses={warehouses}
                         />
                       </td>
 

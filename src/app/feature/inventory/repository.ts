@@ -13,23 +13,21 @@ import {
 } from "drizzle-orm"
 
 import { db } from "@/db"
-import {
-  adminLogs,
-  inventoryLogs,
-  products,
-} from "@/db/schema"
+import { inventoryLogs, products } from "@/db/schema"
 
 import type {
   AdjustStockInput,
   InventoryListQuery,
 } from "./types"
+import { adjustWarehouseStockRepository } from "./operations-repository"
 
 /* ==========================================================================
    LIST
    ========================================================================== */
 
 export async function getInventoryRepository(
-  query: InventoryListQuery
+  query: InventoryListQuery,
+  lowStockThreshold = 10
 ) {
   const page = Math.max(query.page ?? 1, 1)
   const pageSize = Math.min(Math.max(query.pageSize ?? 12, 1), 50)
@@ -53,7 +51,7 @@ export async function getInventoryRepository(
     conditions.push(
       and(
         gte(products.stock, 1),
-        lte(products.stock, 10)
+        lte(products.stock, lowStockThreshold)
       ) as SQL
     )
   } else if (query.filter === "in") {
@@ -93,12 +91,14 @@ export async function getInventoryRepository(
    SUMMARY
    ========================================================================== */
 
-export async function getInventorySummaryRepository() {
+export async function getInventorySummaryRepository(
+  lowStockThreshold = 10
+) {
   const rows = await db
     .select({
       totalProducts: sql<number>`COUNT(*)`,
       totalUnits: sql<number>`COALESCE(SUM(${products.stock}), 0)`,
-      lowStock: sql<number>`COALESCE(SUM(CASE WHEN ${products.stock} > 0 AND ${products.stock} <= 10 THEN 1 ELSE 0 END), 0)`,
+      lowStock: sql<number>`COALESCE(SUM(CASE WHEN ${products.stock} > 0 AND ${products.stock} <= ${lowStockThreshold} THEN 1 ELSE 0 END), 0)`,
       outOfStock: sql<number>`COALESCE(SUM(CASE WHEN ${products.stock} <= 0 THEN 1 ELSE 0 END), 0)`,
     })
     .from(products)
@@ -140,95 +140,24 @@ export async function adjustStockRepository(
   input: AdjustStockInput,
   adminId: number
 ) {
-  return db.transaction((tx) => {
-    const current = tx
-      .select({
-        id: products.id,
-        name: products.name,
-        sku: products.sku,
-        stock: products.stock,
-      })
-      .from(products)
-      .where(
-        and(
-          eq(products.id, input.productId),
-          isNull(products.deletedAt)
-        )
-      )
-      .get()
+  const result = adjustWarehouseStockRepository(
+    {
+      warehouseId: input.warehouseId ?? null,
+      productId: input.productId,
+      variantId: input.variantId ?? null,
+      mode: input.mode,
+      quantity: input.quantity,
+      reason: input.reason,
+    },
+    adminId
+  )
 
-    if (!current) {
-      throw new Error("INVENTORY_PRODUCT_NOT_FOUND")
-    }
-
-    const before = Number(current.stock)
-
-    const after =
-      input.mode === "set"
-        ? input.quantity
-        : input.mode === "increment"
-          ? before + input.quantity
-          : before - input.quantity
-
-    if (after < 0) {
-      throw new Error("INVENTORY_NEGATIVE_STOCK")
-    }
-
-    if (after === before) {
-      throw new Error("INVENTORY_NO_CHANGE")
-    }
-
-    /*
-     * Conditional update guards against a concurrent adjustment that changed
-     * the stock between the read and the write.
-     */
-    const result = tx
-      .update(products)
-      .set({
-        stock: after,
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(products.id, input.productId),
-          eq(products.stock, before)
-        )
-      )
-      .run()
-
-    if (result.changes !== 1) {
-      throw new Error("INVENTORY_CONFLICT")
-    }
-
-    tx.insert(inventoryLogs)
-      .values({
-        productId: input.productId,
-        beforeStock: before,
-        afterStock: after,
-        reason: input.reason || input.mode,
-        createdAt: new Date(),
-      })
-      .run()
-
-    tx.insert(adminLogs)
-      .values({
-        adminId,
-        action: "INVENTORY_ADJUSTED",
-        entity: "product",
-        entityId: input.productId,
-        description: `موجودی «${current.name}» از ${before} به ${after} تغییر کرد.`,
-        metadata: JSON.stringify({
-          before: { stock: before },
-          after: { stock: after },
-          reason: input.reason || input.mode,
-        }),
-      })
-      .run()
-
-    return {
-      product: current,
-      before,
-      after,
-    }
-  })
+  return {
+    product: {
+      id: input.productId,
+      before: result.before,
+    },
+    before: result.aggregateBefore,
+    after: result.aggregateAfter,
+  }
 }

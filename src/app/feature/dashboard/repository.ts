@@ -12,6 +12,7 @@ import {
 
 import { db } from "@/db"
 import {
+  adminLogs,
   orderItems,
   orders,
   payments,
@@ -198,11 +199,13 @@ export async function getRecentCustomersRepository(limit = 5) {
    PRODUCTS
    ========================================================================== */
 
-export async function getProductTotalsRepository() {
+export async function getProductTotalsRepository(
+  lowStockThreshold = 10
+) {
   const rows = await db
     .select({
       total: sql<number>`COUNT(*)`,
-      lowStock: sql<number>`COALESCE(SUM(CASE WHEN ${products.stock} > 0 AND ${products.stock} <= 10 THEN 1 ELSE 0 END), 0)`,
+      lowStock: sql<number>`COALESCE(SUM(CASE WHEN ${products.stock} > 0 AND ${products.stock} <= ${lowStockThreshold} THEN 1 ELSE 0 END), 0)`,
       outOfStock: sql<number>`COALESCE(SUM(CASE WHEN ${products.stock} <= 0 THEN 1 ELSE 0 END), 0)`,
     })
     .from(products)
@@ -229,7 +232,10 @@ export async function getNewProductsBetweenRepository(
   return Number(rows[0]?.total ?? 0)
 }
 
-export async function getLowStockProductsRepository(limit = 5) {
+export async function getLowStockProductsRepository(
+  limit = 5,
+  lowStockThreshold = 10
+) {
   return db
     .select({
       id: products.id,
@@ -242,7 +248,7 @@ export async function getLowStockProductsRepository(limit = 5) {
       and(
         isNull(products.deletedAt),
         ne(products.status, "archived"),
-        lte(products.stock, 10)
+        lte(products.stock, lowStockThreshold)
       )
     )
     .orderBy(products.stock, products.name)
@@ -297,6 +303,65 @@ export async function getPaymentSummaryRepository() {
     .from(payments)
 
   return rows[0] ?? { success: 0, failed: 0, pending: 0 }
+}
+
+/* ==========================================================================
+   OPERATIONS (permission-aware dashboard)
+   ========================================================================== */
+
+export async function getPaymentIssuesRepository() {
+  const rows = await db
+    .select({
+      failed: sql<number>`COALESCE(SUM(CASE WHEN ${payments.status} = 'failed' THEN 1 ELSE 0 END), 0)`,
+      pending: sql<number>`COALESCE(SUM(CASE WHEN ${payments.status} = 'pending' THEN 1 ELSE 0 END), 0)`,
+      refunded: sql<number>`COALESCE(SUM(CASE WHEN ${payments.status} = 'refunded' THEN 1 ELSE 0 END), 0)`,
+      codAwaiting: sql<number>`COALESCE(SUM(CASE WHEN ${payments.gateway} = 'cod' AND ${payments.status} = 'pending' AND ${orders.status} IN ('shipped','delivered') THEN 1 ELSE 0 END), 0)`,
+    })
+    .from(payments)
+    .innerJoin(orders, eq(orders.id, payments.orderId))
+
+  return (
+    rows[0] ?? { failed: 0, pending: 0, refunded: 0, codAwaiting: 0 }
+  )
+}
+
+export async function getOrderStatusCountsRepository() {
+  return db
+    .select({
+      status: orders.status,
+      count: sql<number>`COUNT(*)`,
+      total: sql<number>`COALESCE(SUM(${orders.total}), 0)`,
+    })
+    .from(orders)
+    .groupBy(orders.status)
+}
+
+export async function getRecentAdminActivityRepository(limit = 6) {
+  return db
+    .select({
+      id: adminLogs.id,
+      action: adminLogs.action,
+      description: adminLogs.description,
+      createdAt: adminLogs.createdAt,
+      adminName: users.name,
+    })
+    .from(adminLogs)
+    .leftJoin(users, eq(users.id, adminLogs.adminId))
+    .orderBy(desc(adminLogs.createdAt), desc(adminLogs.id))
+    .limit(limit)
+}
+
+export async function getPendingOrderCountsRepository() {
+  const rows = await db
+    .select({
+      pending: sql<number>`COALESCE(SUM(CASE WHEN ${orders.status} = 'pending' THEN 1 ELSE 0 END), 0)`,
+      paid: sql<number>`COALESCE(SUM(CASE WHEN ${orders.status} = 'paid' THEN 1 ELSE 0 END), 0)`,
+      processing: sql<number>`COALESCE(SUM(CASE WHEN ${orders.status} = 'processing' THEN 1 ELSE 0 END), 0)`,
+      shipped: sql<number>`COALESCE(SUM(CASE WHEN ${orders.status} = 'shipped' THEN 1 ELSE 0 END), 0)`,
+    })
+    .from(orders)
+
+  return rows[0] ?? { pending: 0, paid: 0, processing: 0, shipped: 0 }
 }
 
 /* Keep tree-shaking friendly imports used by the service layer. */

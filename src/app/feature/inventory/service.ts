@@ -1,3 +1,5 @@
+import { getInventorySettings } from "@/app/feature/settings/service"
+
 import { adjustStockSchema } from "./schema"
 import {
   adjustStockRepository,
@@ -21,8 +23,10 @@ import type {
 export async function getInventoryList(
   query: InventoryListQuery
 ): Promise<InventoryListResult> {
+  const settings = await getInventorySettings()
+
   const { rows, total, page, pageSize } =
-    await getInventoryRepository(query)
+    await getInventoryRepository(query, settings.lowStockThreshold)
 
   return {
     items: rows.map((row) => ({
@@ -44,7 +48,10 @@ export async function getInventoryList(
    ========================================================================== */
 
 export async function getInventorySummary(): Promise<InventorySummary> {
-  const row = await getInventorySummaryRepository()
+  const settings = await getInventorySettings()
+  const row = await getInventorySummaryRepository(
+    settings.lowStockThreshold
+  )
 
   return {
     totalProducts: Number(row?.totalProducts ?? 0),
@@ -105,6 +112,19 @@ export async function adjustStockService(
     }
   }
 
+  const settings = await getInventorySettings()
+
+  if (
+    settings.requireAdjustmentReason &&
+    !parsed.data.reason?.trim()
+  ) {
+    return {
+      success: false,
+      message:
+        "ثبت دلیل برای اصلاح دستی موجودی الزامی است. لطفاً دلیل تغییر را وارد کنید.",
+    }
+  }
+
   try {
     const result = await adjustStockRepository(
       parsed.data as AdjustStockInput,
@@ -123,6 +143,9 @@ export async function adjustStockService(
 
     const messages: Record<string, string> = {
       INVENTORY_PRODUCT_NOT_FOUND: "محصول موردنظر پیدا نشد.",
+      PRODUCT_NOT_FOUND: "محصول موردنظر پیدا نشد.",
+      VARIANT_NOT_FOUND: "تنوع انتخاب‌شده پیدا نشد.",
+      WAREHOUSE_NOT_FOUND: "انبار انتخاب‌شده معتبر نیست.",
       INVENTORY_NEGATIVE_STOCK: "موجودی نمی‌تواند منفی شود.",
       INVENTORY_NO_CHANGE: "موجودی تغییری نکرد.",
       INVENTORY_CONFLICT:

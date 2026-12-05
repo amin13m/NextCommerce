@@ -15,6 +15,7 @@ import {
 } from "lucide-react"
 
 import { PageHeader } from "@/components/admin/ui"
+import { requirePermission } from "@/app/feature/auth/auth"
 
 import { getAdminOrderDetail } from "@/app/feature/order/service"
 import { ORDER_STATUS_META } from "@/app/feature/order/types"
@@ -71,6 +72,8 @@ export default async function AdminOrderDetailPage({
 }: {
   params: Promise<{ id: string }>
 }) {
+  await requirePermission("orders.view")
+
   const { id } = await params
   const orderId = Number(id)
 
@@ -105,13 +108,23 @@ export default async function AdminOrderDetailPage({
         title={`سفارش #ORD-${order.id}`}
         description={`ثبت شده در ${formatJalaliDateTime(order.createdAt)}`}
         actions={
-          <Link
-            href="/admin/orders"
-            className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-xs font-bold text-foreground transition-colors hover:border-border-strong hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
-          >
-            بازگشت به سفارش‌ها
-            <ArrowRight size={15} />
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={`/admin/fulfillment?status=all&search=${order.id}`}
+              className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-xs font-bold text-foreground transition-colors hover:border-border-strong hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+            >
+              <PackageCheck size={15} />
+              آماده‌سازی سفارش
+            </Link>
+
+            <Link
+              href="/admin/orders"
+              className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-xs font-bold text-foreground transition-colors hover:border-border-strong hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+            >
+              بازگشت به سفارش‌ها
+              <ArrowRight size={15} />
+            </Link>
+          </div>
         }
       />
 

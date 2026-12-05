@@ -2,11 +2,15 @@ import { eq } from "drizzle-orm"
 
 import { db } from "@/db"
 import {
+  fulfillments,
   inventoryLogs,
   orderItems,
   productVariants,
   products,
+  warehouses,
 } from "@/db/schema"
+
+import { applyStockChangeTx } from "@/app/feature/inventory/stock-ledger"
 
 export type OrderTransaction = Parameters<
   Parameters<typeof db.transaction>[0]
@@ -15,11 +19,13 @@ export type OrderTransaction = Parameters<
 /**
  * Restores stock for an order that still holds a reservation. Callers must
  * clear `stockReserved` in the same transaction so cancellation can never
- * restock the same order twice.
+ * restock the same order twice. The default-warehouse allocation is restored
+ * alongside the aggregate stock.
  */
 export function restoreCancelledStock(
   tx: OrderTransaction,
-  orderId: number
+  orderId: number,
+  actorId?: number | null
 ) {
   const items = tx
     .select({
@@ -31,6 +37,27 @@ export function restoreCancelledStock(
     .where(eq(orderItems.orderId, orderId))
     .all()
 
+  /*
+   * Restore into the warehouse that was actually fulfilling the order. An
+   * assignment can move the reservation to a secondary warehouse, so restoring
+   * blindly into the default warehouse would leave the operational warehouse
+   * short after a cancellation.
+   */
+  const fulfillment = tx
+    .select({ warehouseId: fulfillments.warehouseId })
+    .from(fulfillments)
+    .where(eq(fulfillments.orderId, orderId))
+    .get()
+
+  const warehouseId = fulfillment?.warehouseId ?? null
+  const warehouse = warehouseId
+    ? tx
+        .select({ isDefault: warehouses.isDefault })
+        .from(warehouses)
+        .where(eq(warehouses.id, warehouseId))
+        .get()
+    : null
+
   for (const item of items) {
     if (item.variantId !== null) {
       const variant = tx
@@ -40,13 +67,22 @@ export function restoreCancelledStock(
         .get()
 
       if (variant) {
-        const before = variant.stock ?? 0
+        const before = Number(variant.stock ?? 0)
         const after = before + item.quantity
 
-        tx.update(productVariants)
-          .set({ stock: after })
-          .where(eq(productVariants.id, item.variantId))
-          .run()
+        applyStockChangeTx(tx, {
+          productId: item.productId,
+          variantId: item.variantId,
+          before,
+          after,
+          reason: `CANCEL_ORDER_${orderId}`,
+          sourceType: "cancellation",
+          sourceId: orderId,
+          actorId: actorId ?? null,
+          warehouseId,
+          warehouseInitialStock:
+            warehouseId && !warehouse?.isDefault ? 0 : before,
+        })
 
         tx.insert(inventoryLogs)
           .values({
@@ -69,13 +105,22 @@ export function restoreCancelledStock(
 
     if (!product) continue
 
-    const before = product.stock
+    const before = Number(product.stock)
     const after = before + item.quantity
 
-    tx.update(products)
-      .set({ stock: after })
-      .where(eq(products.id, item.productId))
-      .run()
+    applyStockChangeTx(tx, {
+      productId: item.productId,
+      variantId: null,
+      before,
+      after,
+      reason: `CANCEL_ORDER_${orderId}`,
+      sourceType: "cancellation",
+      sourceId: orderId,
+      actorId: actorId ?? null,
+      warehouseId,
+      warehouseInitialStock:
+        warehouseId && !warehouse?.isDefault ? 0 : before,
+    })
 
     tx.insert(inventoryLogs)
       .values({
