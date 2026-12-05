@@ -87,6 +87,7 @@ type ProductRecord = {
 	slug: string
 	sku: string
 	brand: string | null
+	brandId: number | null
 	description: string | null
 	shortDescription: string | null
 	price: number

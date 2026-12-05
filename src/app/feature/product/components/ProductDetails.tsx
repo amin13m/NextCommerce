@@ -16,19 +16,25 @@ import {
 } from "lucide-react"
 
 import { Button, Card } from "@/components/ui"
+import { formatJalali } from "@/lib/format"
 
 import AddToCartButton from "@/app/feature/cart/components/AddToCartButton"
 import WishlistButton from "@/app/feature/wishlist/components/WishlistButton"
+import type { ProductReviewDisplay } from "@/app/feature/review/types"
 import { formatPrice, getFinalPrice } from "../utils"
 import type { ProductDetailData } from "../types"
 
 interface ProductDetailsProps {
   product: ProductDetailData
+  reviews?: ProductReviewDisplay[]
 }
 
 const FALLBACK_IMAGE = "/uploads/asus-rog-strix-helios-black-1-1500x1500.jpg"
 
-export default function ProductDetails({ product }: ProductDetailsProps) {
+export default function ProductDetails({
+  product,
+  reviews = [],
+}: ProductDetailsProps) {
   const images = useMemo(() => {
     const mediaImages = [...product.media]
       .sort((a, b) => a.sortOrder - b.sortOrder)
@@ -378,7 +384,45 @@ export default function ProductDetails({ product }: ProductDetailsProps) {
             )}
 
             {activeTab === "reviews" && (
-              <div className="text-sm text-muted-foreground">هنوز نظری ثبت نشده است.</div>
+              <div className="space-y-3">
+                {reviews.length === 0 ? (
+                  <div className="text-sm text-muted-foreground">
+                    هنوز نظری ثبت نشده است.
+                  </div>
+                ) : (
+                  reviews.map((review) => (
+                    <article
+                      key={review.id}
+                      className="rounded-xl border border-border bg-muted/30 p-4"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm font-bold">{review.userName}</p>
+                        <span className="text-[10px] text-muted-foreground">
+                          {formatJalali(review.createdAt)}
+                        </span>
+                      </div>
+
+                      <div className="mt-2 flex items-center gap-1">
+                        {Array.from({ length: 5 }, (_, index) => (
+                          <Star
+                            key={index}
+                            size={14}
+                            className={
+                              index < review.rating
+                                ? "fill-warning text-warning"
+                                : "text-border"
+                            }
+                          />
+                        ))}
+                      </div>
+
+                      <p className="mt-2 text-sm leading-7 text-muted-foreground">
+                        {review.comment?.trim() || "بدون متن"}
+                      </p>
+                    </article>
+                  ))
+                )}
+              </div>
             )}
 
             {activeTab === "questions" && (

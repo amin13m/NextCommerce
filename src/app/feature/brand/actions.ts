@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 
-import { requireAdmin } from "@/app/feature/auth/auth"
+import { requirePermission } from "@/app/feature/auth/auth"
 
 import {
   deleteBrandService,
@@ -14,7 +14,7 @@ export async function renameBrandAction(
   from: string,
   to: string
 ): Promise<BrandMutationResult> {
-  const admin = await requireAdmin()
+  const admin = await requirePermission("brands.update")
   const result = await renameBrandService(from, to, admin.id)
 
   if (result.success) {
@@ -29,7 +29,7 @@ export async function renameBrandAction(
 export async function deleteBrandAction(
   name: string
 ): Promise<BrandMutationResult> {
-  const admin = await requireAdmin()
+  const admin = await requirePermission("brands.delete")
   const result = await deleteBrandService(name, admin.id)
 
   if (result.success) {
