@@ -24,6 +24,8 @@ import {
 
 import type { OrderListQuery, OrderStatus } from "./types"
 import { restoreCancelledStock } from "./stock"
+import { onOrderCancelledTx } from "@/app/feature/tasks/events"
+import { syncFulfillmentCanceledForOrderTx } from "@/app/feature/fulfillment/repository"
 
 /* ==========================================================================
    LIST
@@ -381,7 +383,7 @@ export function cancelOrderAsAdminRepository(
     }
 
     if (order.stockReserved) {
-      restoreCancelledStock(tx, id)
+      restoreCancelledStock(tx, id, adminId)
     }
 
     let nextPaymentStatus: string | null = null
@@ -435,6 +437,20 @@ export function cancelOrderAsAdminRepository(
         createdAt: now,
       })
       .run()
+
+    onOrderCancelledTx(tx, {
+      orderId: id,
+      actorId: adminId,
+      customerInitiated: false,
+      wasPaid: false,
+    })
+
+    syncFulfillmentCanceledForOrderTx(
+      tx,
+      id,
+      adminId,
+      options.note ?? "سفارش توسط مدیر لغو شد."
+    )
 
     return {
       success: true as const,

@@ -28,6 +28,14 @@ import type {
   PaymentEventRecord,
   PaymentStatus,
 } from "./types"
+import {
+  onCodCollectedTx,
+  onOrderCancelledTx,
+  onOrderConfirmedTx,
+  onPaymentFailedTx,
+  onRefundTx,
+} from "@/app/feature/tasks/events"
+import { applyStockChangeTx } from "@/app/feature/inventory/stock-ledger"
 
 /* ==========================================================================
    READ
@@ -159,13 +167,18 @@ function restoreOrderStock(
         .get()
 
       if (variant) {
-        const before = variant.stock ?? 0
+        const before = Number(variant.stock ?? 0)
         const after = before + item.quantity
 
-        tx.update(productVariants)
-          .set({ stock: after })
-          .where(eq(productVariants.id, item.variantId))
-          .run()
+        applyStockChangeTx(tx, {
+          productId: item.productId,
+          variantId: item.variantId,
+          before,
+          after,
+          reason,
+          sourceType: "cancellation",
+          sourceId: orderId,
+        })
 
         tx.insert(inventoryLogs)
           .values({
@@ -189,13 +202,18 @@ function restoreOrderStock(
 
     if (!product) continue
 
-    const before = product.stock
+    const before = Number(product.stock)
     const after = before + item.quantity
 
-    tx.update(products)
-      .set({ stock: after })
-      .where(eq(products.id, item.productId))
-      .run()
+    applyStockChangeTx(tx, {
+      productId: item.productId,
+      variantId: null,
+      before,
+      after,
+      reason,
+      sourceType: "cancellation",
+      sourceId: orderId,
+    })
 
     tx.insert(inventoryLogs)
       .values({
@@ -276,6 +294,12 @@ export function finalizePaymentRepository(
           })
           .run()
       }
+
+      onOrderConfirmedTx(tx, {
+        orderId: row.orderId,
+        actorId: null,
+        eventType: "order.paid",
+      })
     } else if (
       row.orderStatus === "pending" ||
       row.orderStatus === "paid"
@@ -298,6 +322,20 @@ export function finalizePaymentRepository(
           createdAt: now,
         })
         .run()
+
+      onOrderCancelledTx(tx, {
+        orderId: row.orderId,
+        actorId: null,
+        customerInitiated: false,
+        wasPaid: false,
+      })
+
+      onPaymentFailedTx(tx, {
+        orderId: row.orderId,
+        paymentId: row.id,
+        amount: row.amount,
+        message: input.message,
+      })
     }
 
     tx.insert(paymentEvents)
@@ -460,6 +498,12 @@ export function collectCodPaymentRepository(
         createdAt: now,
       })
       .run()
+
+    onCodCollectedTx(tx, {
+      orderId: row.orderId,
+      paymentId,
+      amount: row.amount,
+    })
 
     return {
       success: true as const,
@@ -704,6 +748,22 @@ export function refundPaymentRepository(
         createdAt: now,
       })
       .run()
+
+    if (row.orderStatus !== "canceled") {
+      onOrderCancelledTx(tx, {
+        orderId: row.orderId,
+        actorId: adminId,
+        customerInitiated: false,
+        wasPaid: false,
+      })
+    }
+
+    onRefundTx(tx, {
+      orderId: row.orderId,
+      paymentId,
+      amount: row.amount,
+      message,
+    })
 
     return { success: true as const, message }
   })

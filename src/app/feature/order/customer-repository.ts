@@ -20,10 +20,21 @@ import {
   payments,
   productVariants,
   products,
+  users,
 } from "@/db/schema"
 
 import type { CustomerOrderQuery } from "./types"
 import { restoreCancelledStock } from "./stock"
+import { onOrderCreatedTx, onOrderCancelledTx } from "@/app/feature/tasks/events"
+import { applyStockChangeTx } from "@/app/feature/inventory/stock-ledger"
+import { syncFulfillmentCanceledForOrderTx } from "@/app/feature/fulfillment/repository"
+import {
+  checkCouponTx,
+  findCouponByCodeTx,
+  redeemCouponTx,
+} from "@/app/feature/coupon/repository"
+
+class CouponRedemptionError extends Error {}
 
 export async function getCustomerOrdersRepository(
   userId: number,
@@ -224,9 +235,11 @@ export function createOrderFromCartRepository(
   userId: number,
   address: AddressSnapshot,
   lines: OrderLine[],
-  paymentIntent: OrderPaymentIntent
+  paymentIntent: OrderPaymentIntent,
+  couponCode?: string | null
 ): CreateOrderResult {
-  return db.transaction((tx) => {
+  try {
+    return db.transaction((tx) => {
     if (lines.length === 0) {
       return { success: false as const, message: "سبد خرید شما خالی است." }
     }
@@ -298,12 +311,17 @@ export function createOrderFromCartRepository(
             productId: productVariants.productId,
             price: productVariants.price,
             stock: productVariants.stock,
+            isActive: productVariants.isActive,
           })
           .from(productVariants)
           .where(eq(productVariants.id, line.variantId))
           .get()
 
-        if (!variant || variant.productId !== product.id) {
+        if (
+          !variant ||
+          variant.productId !== product.id ||
+          !variant.isActive
+        ) {
           return {
             success: false as const,
             message: "تنوع انتخاب‌شده برای یکی از محصولات پیدا نشد.",
@@ -359,12 +377,49 @@ export function createOrderFromCartRepository(
       total += finalUnitPrice * line.quantity
     }
 
+    const subtotal = total
+
+    let coupon:
+      | { id: number; code: string; discountAmount: number }
+      | null = null
+
+    if (couponCode) {
+      const found = findCouponByCodeTx(tx, couponCode)
+
+      if (!found) {
+        return { success: false as const, message: "کد تخفیف معتبر نیست." }
+      }
+
+      const check = checkCouponTx(tx, {
+        couponId: found.id,
+        userId,
+        subtotal,
+      })
+
+      if (!check.ok) {
+        return { success: false as const, message: check.message }
+      }
+
+      coupon = {
+        id: found.id,
+        code: found.code,
+        discountAmount: check.discountAmount,
+      }
+    }
+
+    const discountTotal = coupon?.discountAmount ?? 0
+    const finalTotal = Math.max(0, subtotal - discountTotal)
+
     const order = tx
       .insert(orders)
       .values({
         userId,
         addressId: address.id,
-        total,
+        total: finalTotal,
+        subtotal,
+        discountTotal,
+        couponId: coupon?.id ?? null,
+        couponCode: coupon?.code ?? null,
         status: "pending",
         paymentMethod: paymentIntent.method,
         stockReserved: true,
@@ -374,6 +429,21 @@ export function createOrderFromCartRepository(
       })
       .returning({ id: orders.id })
       .get()
+
+    if (coupon) {
+      const redeemed = redeemCouponTx(tx, {
+        couponId: coupon.id,
+        userId,
+        orderId: order.id,
+        subtotal,
+        code: coupon.code,
+      })
+
+      if (!redeemed.ok) {
+        // Same-transaction re-check should never fail; roll everything back.
+        throw new CouponRedemptionError(redeemed.message)
+      }
+    }
 
     tx.insert(orderItems)
       .values(
@@ -391,7 +461,7 @@ export function createOrderFromCartRepository(
       tx.insert(payments)
         .values({
           orderId: order.id,
-          amount: total,
+          amount: finalTotal,
           gateway: "cod",
           status: "pending",
           createdAt: new Date(),
@@ -401,7 +471,7 @@ export function createOrderFromCartRepository(
       tx.insert(payments)
         .values({
           orderId: order.id,
-          amount: total,
+          amount: finalTotal,
           gateway: paymentIntent.gateway,
           status: "pending",
           authority: paymentIntent.reference,
@@ -423,17 +493,21 @@ export function createOrderFromCartRepository(
       .run()
 
     for (const change of stockChanges.values()) {
-      if (change.variantId === null) {
-        tx.update(products)
-          .set({ stock: change.after })
-          .where(eq(products.id, change.productId))
-          .run()
-      } else {
-        tx.update(productVariants)
-          .set({ stock: change.after })
-          .where(eq(productVariants.id, change.variantId))
-          .run()
-      }
+      /*
+       * Aggregate stock and the default-warehouse allocation move together.
+       * The conditional update inside the ledger helper also prevents a
+       * concurrent order from overselling the same units.
+       */
+      applyStockChangeTx(tx, {
+        productId: change.productId,
+        variantId: change.variantId,
+        before: change.before,
+        after: change.after,
+        reason: `ORDER_${order.id}`,
+        sourceType: "order",
+        sourceId: order.id,
+        actorId: userId,
+      })
 
       tx.insert(inventoryLogs)
         .values({
@@ -456,8 +530,32 @@ export function createOrderFromCartRepository(
       tx.delete(cartItems).where(eq(cartItems.cartId, cart.id)).run()
     }
 
-    return { success: true as const, orderId: order.id, total }
-  })
+    const customer = tx
+      .select({ name: users.name })
+      .from(users)
+      .where(eq(users.id, userId))
+      .get()
+
+    onOrderCreatedTx(tx, {
+      orderId: order.id,
+      customerName: customer?.name ?? "مشتری",
+      total: finalTotal,
+      itemCount: pricedLines.reduce(
+        (sum, line) => sum + line.quantity,
+        0
+      ),
+      productIds: pricedLines.map((line) => line.productId),
+    })
+
+    return { success: true as const, orderId: order.id, total: finalTotal }
+    })
+  } catch (error) {
+    if (error instanceof CouponRedemptionError) {
+      return { success: false, message: error.message }
+    }
+
+    throw error
+  }
 }
 
 export async function getOrderOwnershipRepository(
@@ -557,7 +655,11 @@ export function cancelCustomerOrderRepository(
       .run()
 
     if (order.stockReserved) {
-      restoreCancelledStock(tx, orderId)
+      restoreCancelledStock(
+        tx,
+        orderId,
+        options.actorId ?? options.adminId ?? userId
+      )
     }
 
     if (payment) {
@@ -606,6 +708,25 @@ export function cancelCustomerOrderRepository(
         })
         .run()
     }
+
+    onOrderCancelledTx(tx, {
+      orderId,
+      actorId: options.actorId ?? options.adminId ?? userId,
+      customerInitiated: !options.adminId,
+      wasPaid:
+        payment?.status === "success" && payment.gateway !== "cod",
+    })
+
+    /*
+     * Close the operational fulfillment record in the same transaction so a
+     * canceled order never stays in the warehouse or courier queue.
+     */
+    syncFulfillmentCanceledForOrderTx(
+      tx,
+      orderId,
+      options.actorId ?? userId,
+      options.note ?? "سفارش توسط مشتری لغو شد."
+    )
 
     return {
       success: true as const,

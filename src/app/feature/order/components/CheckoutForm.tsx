@@ -1,14 +1,19 @@
 "use client"
 
-import { useActionState } from "react"
+import { useActionState, useState, useTransition } from "react"
 import Image from "next/image"
 import Link from "next/link"
-import { MapPin } from "lucide-react"
+import { MapPin, TicketPercent } from "lucide-react"
 
-import { Badge, Button, Card, CardContent } from "@/components/ui"
+import { Badge, Button, Card, CardContent, Input } from "@/components/ui"
 import { formatPrice } from "@/app/feature/product/utils"
+import { applyCouponAction } from "@/app/feature/coupon/actions"
+import type {
+  CouponValidationResult,
+} from "@/app/feature/coupon/types"
 import type { AddressData } from "@/app/feature/profile/types"
 import type { CartData } from "@/app/feature/cart/types"
+import type { CheckoutPaymentMethod } from "@/app/feature/settings/types"
 
 import { placeOrderAction, type PlaceOrderState } from "../actions/place-order"
 
@@ -17,6 +22,7 @@ const initialState: PlaceOrderState = { success: false }
 interface CheckoutFormProps {
   cart: CartData
   addresses: AddressData[]
+  paymentMethods: CheckoutPaymentMethod[]
 }
 
 const FALLBACK_IMAGE = "/uploads/asus-rog-strix-helios-black-1-1500x1500.jpg"
@@ -24,14 +30,41 @@ const FALLBACK_IMAGE = "/uploads/asus-rog-strix-helios-black-1-1500x1500.jpg"
 export default function CheckoutForm({
   cart,
   addresses,
+  paymentMethods,
 }: CheckoutFormProps) {
   const [state, action, pending] = useActionState(
     placeOrderAction,
     initialState
   )
 
+  const [couponCode, setCouponCode] = useState("")
+  const [coupon, setCoupon] = useState<CouponValidationResult | null>(null)
+  const [isApplyingCoupon, startCouponTransition] = useTransition()
+
+  const couponDiscount = coupon?.ok ? coupon.discountAmount : 0
+  const payableTotal = coupon?.ok ? coupon.total : cart.total
+
+  function applyCoupon() {
+    const code = couponCode.trim()
+
+    if (!code) {
+      setCoupon({ ok: false, message: "کد تخفیف را وارد کنید." })
+      return
+    }
+
+    startCouponTransition(async () => {
+      const result = await applyCouponAction(code, cart.total)
+      setCoupon(result)
+    })
+  }
+
   const defaultAddressId =
     addresses.find((address) => address.isDefault)?.id ?? addresses[0]?.id
+
+  const availableMethods = paymentMethods.filter(
+    (method) => method.available
+  )
+  const defaultPaymentMethod = availableMethods[0]?.method
 
   return (
     <form
@@ -144,48 +177,127 @@ export default function CheckoutForm({
             <h2 className="text-lg font-bold">پرداخت</h2>
 
             <div className="space-y-3">
-              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-muted/30 p-3 text-sm transition hover:border-primary/40 has-[:checked]:border-primary has-[:checked]:bg-primary-soft/40">
-                <input
-                  type="radio"
-                  name="paymentMethod"
-                  value="cod"
-                  defaultChecked
-                  className="mt-1 h-4 w-4 accent-primary"
-                />
+              {paymentMethods.length === 0 && (
+                <p
+                  role="alert"
+                  className="rounded-xl border border-danger/20 bg-danger-soft px-3 py-2 text-xs leading-6 text-danger-strong"
+                >
+                  در حال حاضر هیچ روش پرداختی توسط مدیر فروشگاه فعال نشده
+                  است. لطفاً بعداً تلاش کنید یا با پشتیبانی تماس بگیرید.
+                </p>
+              )}
 
-                <span className="min-w-0 flex-1">
-                  <span className="font-medium">پرداخت در محل</span>
-                  <span className="mt-1 block text-xs text-muted-foreground">
-                    مبلغ سفارش هنگام تحویل دریافت می‌شود. برای این روش، نام
-                    کامل، موبایل معتبر و آدرس تحویل باید کامل باشد.
-                  </span>
-                  <Link
-                    href="/profile?next=%2Fcheckout&reason=cod"
-                    className="mt-1 inline-block text-[11px] font-semibold text-primary hover:text-primary-hover"
+              {paymentMethods.map((method) => {
+                const checked = method.method === defaultPaymentMethod
+
+                return (
+                  <label
+                    key={method.method}
+                    className={`flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-muted/30 p-3 text-sm transition hover:border-primary/40 has-[:checked]:border-primary has-[:checked]:bg-primary-soft/40 ${
+                      method.available ? "" : "cursor-not-allowed opacity-65"
+                    }`}
                   >
-                    تکمیل اطلاعات حساب
-                  </Link>
-                </span>
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      value={method.method}
+                      defaultChecked={checked}
+                      disabled={!method.available}
+                      required={method.available}
+                      className="mt-1 h-4 w-4 accent-primary"
+                    />
+
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center gap-2 font-medium">
+                        {method.label}
+
+                        {method.badge && (
+                          <Badge variant="warning">{method.badge}</Badge>
+                        )}
+                      </span>
+
+                      <span className="mt-1 block text-xs leading-6 text-muted-foreground">
+                        {method.description}
+                      </span>
+
+                      {method.unavailableReason && (
+                        <span className="mt-1 block text-[11px] font-semibold text-danger-strong">
+                          {method.unavailableReason}
+                        </span>
+                      )}
+
+                      {method.method === "cod" && method.available && (
+                        <Link
+                          href="/profile?next=%2Fcheckout&reason=cod"
+                          className="mt-1 inline-block text-[11px] font-semibold text-primary hover:text-primary-hover"
+                        >
+                          تکمیل اطلاعات حساب
+                        </Link>
+                      )}
+                    </span>
+                  </label>
+                )
+              })}
+
+              {paymentMethods.length > 0 && !defaultPaymentMethod && (
+                <p
+                  role="alert"
+                  className="rounded-xl border border-danger/20 bg-danger-soft px-3 py-2 text-xs leading-6 text-danger-strong"
+                >
+                  برای مبلغ این سفارش هیچ روش پرداخت فعالی در دسترس نیست.
+                  سبد خرید یا شرایط پرداخت را بررسی کنید.
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-2 rounded-xl border border-border bg-muted/30 p-3">
+              <label
+                htmlFor="couponCode"
+                className="flex items-center gap-2 text-sm font-semibold"
+              >
+                <TicketPercent size={16} className="text-primary" />
+                کد تخفیف
               </label>
 
-              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-muted/30 p-3 text-sm transition hover:border-primary/40 has-[:checked]:border-primary has-[:checked]:bg-primary-soft/40">
-                <input
-                  type="radio"
-                  name="paymentMethod"
-                  value="online"
-                  className="mt-1 h-4 w-4 accent-primary"
+              <div className="flex gap-2">
+                <Input
+                  id="couponCode"
+                  name="couponCode"
+                  value={couponCode}
+                  onChange={(event) => {
+                    setCouponCode(event.target.value)
+                    if (coupon) setCoupon(null)
+                  }}
+                  placeholder="مثلاً WELCOME10"
+                  className="h-10"
+                  dir="ltr"
                 />
 
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-2 font-medium">
-                    پرداخت آنلاین
-                    <Badge variant="warning">درگاه آزمایشی</Badge>
-                  </span>
-                  <span className="mt-1 block text-xs text-muted-foreground">
-                    پرداخت از طریق درگاه شبیه‌سازی‌شده انجام می‌شود.
-                  </span>
-                </span>
-              </label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  loading={isApplyingCoupon}
+                  onClick={applyCoupon}
+                >
+                  اعمال
+                </Button>
+              </div>
+
+              {coupon && (
+                <p
+                  role="alert"
+                  className={`text-xs font-semibold ${
+                    coupon.ok ? "text-success-strong" : "text-danger-strong"
+                  }`}
+                >
+                  {coupon.ok
+                    ? `کد تخفیف اعمال شد: ${formatPrice(
+                        coupon.discountAmount
+                      )} تومان تخفیف`
+                    : coupon.message}
+                </p>
+              )}
             </div>
 
             <div className="space-y-2 text-sm">
@@ -196,8 +308,15 @@ export default function CheckoutForm({
 
               {cart.discountTotal > 0 && (
                 <div className="flex items-center justify-between text-success-strong">
-                  <span>تخفیف</span>
+                  <span>تخفیف محصولات</span>
                   <span>-{formatPrice(cart.discountTotal)} تومان</span>
+                </div>
+              )}
+
+              {couponDiscount > 0 && (
+                <div className="flex items-center justify-between text-success-strong">
+                  <span>تخفیف کد</span>
+                  <span>-{formatPrice(couponDiscount)} تومان</span>
                 </div>
               )}
 
@@ -206,7 +325,7 @@ export default function CheckoutForm({
               <div className="flex items-center justify-between text-base font-bold">
                 <span>مبلغ قابل پرداخت</span>
                 <span className="text-primary">
-                  {formatPrice(cart.total)} تومان
+                  {formatPrice(payableTotal)} تومان
                 </span>
               </div>
             </div>
@@ -224,7 +343,11 @@ export default function CheckoutForm({
               type="submit"
               className="w-full"
               loading={pending}
-              disabled={pending || addresses.length === 0}
+              disabled={
+                pending ||
+                addresses.length === 0 ||
+                !defaultPaymentMethod
+              }
             >
               {pending ? "در حال ثبت سفارش..." : "ثبت سفارش"}
             </Button>

@@ -20,6 +20,7 @@ export async function placeOrderAction(
   const result = await placeOrder(user.id, {
     addressId: formData.get("addressId"),
     paymentMethod: formData.get("paymentMethod"),
+    couponCode: formData.get("couponCode") || undefined,
   })
 
   if (!result.success) {

@@ -19,6 +19,7 @@ import {
   defaultPaymentProvider,
   getPaymentProvider,
 } from "./providers"
+import { getStoreDisplayName } from "@/app/feature/settings/service"
 import type {
   AdminPaymentDetail,
   AdminPaymentListResult,
@@ -88,7 +89,8 @@ export async function createOnlinePaymentIntent(
 function buildView(
   payment: NonNullable<
     Awaited<ReturnType<typeof getPaymentForUserRepository>>
-  >
+  >,
+  merchantName: string
 ): MockPaymentView {
   const metadata = parsePaymentMetadata(payment.metadata)
   const expiresAt = payment.expiresAt ?? null
@@ -100,7 +102,7 @@ function buildView(
     orderId: payment.orderId,
     orderNumber: `#${payment.orderId}`,
     status: toStatus(payment.status),
-    merchantName: MOCK_MERCHANT_NAME,
+    merchantName: merchantName || MOCK_MERCHANT_NAME,
     description:
       typeof metadata.description === "string"
         ? metadata.description
@@ -116,11 +118,14 @@ export async function getMockPaymentView(
 ): Promise<MockPaymentView | null> {
   if (!paymentReferenceSchema.safeParse(reference).success) return null
 
-  const payment = await getPaymentForUserRepository(userId, reference)
+  const [payment, merchantName] = await Promise.all([
+    getPaymentForUserRepository(userId, reference),
+    getStoreDisplayName(),
+  ])
 
   if (!payment) return null
 
-  return buildView(payment)
+  return buildView(payment, merchantName)
 }
 
 export async function getPaymentResultView(

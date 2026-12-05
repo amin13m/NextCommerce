@@ -1,10 +1,16 @@
 import { getCart } from "@/app/feature/cart/service"
 import { createOnlinePaymentIntent } from "@/app/feature/payment/service"
 import { getPaymentProvider } from "@/app/feature/payment/providers"
+import { validateCouponForCheckout } from "@/app/feature/coupon/service"
 import {
   getAddress,
   getCodProfileRequirements,
 } from "@/app/feature/profile/service"
+import {
+  assertPaymentMethodAvailable,
+  getGeneralSettings,
+  getOrderSettings,
+} from "@/app/feature/settings/service"
 
 import {
   cancelCustomerOrderRepository,
@@ -65,7 +71,10 @@ export async function getCustomerOrderDetail(
     return null
   }
 
-  const result = await getCustomerOrderDetailRepository(userId, orderId)
+  const [result, orderSettings] = await Promise.all([
+    getCustomerOrderDetailRepository(userId, orderId),
+    getOrderSettings(),
+  ])
 
   if (!result) {
     return null
@@ -110,7 +119,9 @@ export async function getCustomerOrderDetail(
       result.payment?.gateway === "mock" &&
       result.payment?.status === "pending" &&
       status === "pending",
-    canCancel: ["pending", "paid", "processing"].includes(status),
+    canCancel:
+      orderSettings.customerCancellationEnabled &&
+      ["pending", "paid", "processing"].includes(status),
     canConfirmReceipt: status === "delivered" && !row.customerConfirmedAt,
     history: result.history.map((entry) => ({
       ...entry,
@@ -171,12 +182,52 @@ export async function placeOrder(
     return { success: false, message: "آدرس انتخاب‌شده معتبر نیست." }
   }
 
+  const general = await getGeneralSettings()
+
+  if (!general.storeOpen) {
+    return {
+      success: false,
+      message: general.storeClosedMessage,
+    }
+  }
+
   const address = await getAddress(userId, parsed.data.addressId)
 
   if (!address) {
     return {
       success: false,
       message: "آدرس انتخاب‌شده برای حساب شما پیدا نشد.",
+    }
+  }
+
+  const cart = await getCart(userId)
+
+  if (!cart || cart.items.length === 0) {
+    return { success: false, message: "سبد خرید شما خالی است." }
+  }
+
+  if (cart.unavailableCount > 0) {
+    return {
+      success: false,
+      message:
+        "برخی از محصولات سبد خرید موجود نیستند. ابتدا آن‌ها را حذف کنید.",
+    }
+  }
+
+  /*
+   * The checkout UI reflects the settings, but a direct Server Action call is
+   * still validated here. Disabled methods and amount limits are enforced
+   * before any payment intent or order row is created.
+   */
+  const paymentAvailability = await assertPaymentMethodAvailable(
+    parsed.data.paymentMethod,
+    cart.total
+  )
+
+  if (!paymentAvailability.ok) {
+    return {
+      success: false,
+      message: paymentAvailability.message,
     }
   }
 
@@ -200,26 +251,28 @@ export async function placeOrder(
     }
   }
 
-  const cart = await getCart(userId)
-
-  if (!cart || cart.items.length === 0) {
-    return { success: false, message: "سبد خرید شما خالی است." }
-  }
-
-  if (cart.unavailableCount > 0) {
-    return {
-      success: false,
-      message:
-        "برخی از محصولات سبد خرید موجود نیستند. ابتدا آن‌ها را حذف کنید.",
-    }
-  }
-
   const lines = cart.items.map((item) => ({
     productId: item.productId,
     variantId: item.variantId,
     quantity: item.quantity,
     unitPrice: item.unitPrice,
   }))
+
+  let payableTotal = cart.total
+
+  if (parsed.data.couponCode) {
+    const coupon = await validateCouponForCheckout(
+      parsed.data.couponCode,
+      userId,
+      cart.total
+    )
+
+    if (!coupon.ok) {
+      return { success: false, message: coupon.message }
+    }
+
+    payableTotal = coupon.total
+  }
 
   let paymentIntent: OrderPaymentIntent = { method: "cod" }
 
@@ -228,7 +281,7 @@ export async function placeOrder(
 
     try {
       intent = await createOnlinePaymentIntent(
-        cart.total,
+        payableTotal,
         "پرداخت سفارش فروشگاه"
       )
     } catch {
@@ -252,7 +305,8 @@ export async function placeOrder(
     userId,
     address,
     lines,
-    paymentIntent
+    paymentIntent,
+    parsed.data.couponCode
   )
 
   if (!result.success) return result
@@ -277,6 +331,16 @@ export async function cancelCustomerOrder(
 ): Promise<PlaceOrderResult> {
   if (!Number.isInteger(orderId) || orderId <= 0) {
     return { success: false, message: "شناسه سفارش معتبر نیست." }
+  }
+
+  const orderSettings = await getOrderSettings()
+
+  if (!orderSettings.customerCancellationEnabled) {
+    return {
+      success: false,
+      message:
+        "لغو سفارش توسط مشتری در حال حاضر توسط مدیر فروشگاه غیرفعال شده است.",
+    }
   }
 
   const order = await getCustomerOrderForCancellationRepository(

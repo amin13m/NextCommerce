@@ -39,4 +39,10 @@ export const customerOrderListQuerySchema = z.object({
 export const placeOrderSchema = z.object({
   addressId: z.coerce.number().int().positive(),
   paymentMethod: z.enum(["cod", "online"]).default("cod"),
+  couponCode: z
+    .string()
+    .trim()
+    .max(40)
+    .optional()
+    .transform((value) => (value ? value.toUpperCase() : undefined)),
 })

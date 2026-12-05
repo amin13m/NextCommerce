@@ -3,6 +3,13 @@ import { adminLogs, orderStatusHistory, orders } from "@/db/schema"
 import { and, eq } from "drizzle-orm"
 
 import { getPaymentProvider } from "@/app/feature/payment/providers"
+import { getOrderSettings } from "@/app/feature/settings/service"
+import { syncFulfillmentForOrderStatusTx } from "@/app/feature/fulfillment/repository"
+import {
+  onOrderConfirmedTx,
+  onOrderDeliveredTx,
+  onOrderShippedTx,
+} from "@/app/feature/tasks/events"
 
 import {
   getAllowedOrderTransitions,
@@ -87,6 +94,28 @@ export async function getAdminOrderDetail(
 
   const status = toStatus(result.row.status)
   const paymentMethod = toPaymentMethod(result.row.paymentMethod)
+  const orderSettings = await getOrderSettings()
+
+  let allowedTransitions = getAllowedOrderTransitions(
+    status,
+    paymentMethod
+  )
+
+  if (!orderSettings.adminCancellationEnabled) {
+    allowedTransitions = allowedTransitions.filter(
+      (transition) => transition !== "canceled"
+    )
+  }
+
+  if (
+    status === "pending" &&
+    paymentMethod === "cod" &&
+    !orderSettings.codAdminConfirmationEnabled
+  ) {
+    allowedTransitions = allowedTransitions.filter(
+      (transition) => transition !== "processing"
+    )
+  }
 
   const city =
     result.row.shippingCity ??
@@ -149,10 +178,7 @@ export async function getAdminOrderDetail(
     customerConfirmedByName:
       result.row.customerConfirmedByName ?? null,
     codPayment,
-    allowedTransitions: getAllowedOrderTransitions(
-      status,
-      paymentMethod
-    ),
+    allowedTransitions,
   }
 }
 
@@ -180,9 +206,34 @@ export async function updateOrderStatusService(
   const paymentMethod = toPaymentMethod(
     current.order.paymentMethod
   )
+  const orderSettings = await getOrderSettings()
 
   if (from === input.status) {
     return { success: false, message: "سفارش در همین وضعیت قرار دارد." }
+  }
+
+  if (
+    input.status === "canceled" &&
+    !orderSettings.adminCancellationEnabled
+  ) {
+    return {
+      success: false,
+      message:
+        "لغو سفارش توسط مدیر در حال حاضر در تنظیمات فروشگاه غیرفعال شده است.",
+    }
+  }
+
+  if (
+    from === "pending" &&
+    paymentMethod === "cod" &&
+    input.status === "processing" &&
+    !orderSettings.codAdminConfirmationEnabled
+  ) {
+    return {
+      success: false,
+      message:
+        "تأیید سفارش‌های پرداخت در محل توسط مدیر در تنظیمات فروشگاه غیرفعال شده است.",
+    }
   }
 
   const allowed = getAllowedOrderTransitions(from, paymentMethod)
@@ -248,6 +299,32 @@ export async function updateOrderStatusService(
         createdAt: now,
       })
       .run()
+
+    if (input.status === "paid" || input.status === "processing") {
+      onOrderConfirmedTx(tx, {
+        orderId: input.orderId,
+        actorId: adminId,
+        eventType: "order.processing",
+      })
+    } else if (input.status === "shipped") {
+      onOrderShippedTx(tx, {
+        orderId: input.orderId,
+        actorId: adminId,
+        paymentMethod,
+      })
+    } else if (input.status === "delivered") {
+      onOrderDeliveredTx(tx, {
+        orderId: input.orderId,
+        actorId: adminId,
+      })
+    }
+
+    syncFulfillmentForOrderStatusTx(
+      tx,
+      input.orderId,
+      input.status,
+      adminId
+    )
 
     return true
   })
