@@ -35,6 +35,7 @@ export interface AdminCustomerOrder {
 }
 
 export interface AdminCustomerDetail extends AdminCustomerListItem {
+  phone: string | null
   wallet: number
   addressCount: number
   paidOrders: number
@@ -47,6 +48,21 @@ export interface AdminCustomerDetail extends AdminCustomerListItem {
     isDefault: boolean
   }>
   orders: AdminCustomerOrder[]
+  notes: Array<{
+    id: number
+    note: string
+    createdAt: Date | null
+    authorName: string | null
+  }>
+  walletTransactions: Array<{
+    id: number
+    amount: number
+    balanceAfter: number
+    reason: string
+    sourceType: string
+    createdAt: Date | null
+    actorName: string | null
+  }>
 }
 
 export type CustomerMutationResult =

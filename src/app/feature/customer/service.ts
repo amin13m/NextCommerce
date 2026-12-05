@@ -1,5 +1,6 @@
 import { db } from "@/db"
-import { adminLogs } from "@/db/schema"
+import { adminLogs, staffProfiles } from "@/db/schema"
+import { eq } from "drizzle-orm"
 
 import { customerStatusSchema } from "./schema"
 import {
@@ -7,6 +8,10 @@ import {
   getCustomersRepository,
   setCustomerActiveRepository,
 } from "./repository"
+import {
+  getCustomerNotesRepository,
+  getWalletTransactionsRepository,
+} from "./admin-repository"
 import type {
   AdminCustomerDetail,
   AdminCustomerListResult,
@@ -63,10 +68,16 @@ export async function getAdminCustomerDetail(
     return null
   }
 
+  const [notes, walletTransactions] = await Promise.all([
+    getCustomerNotesRepository(id),
+    getWalletTransactionsRepository(id),
+  ])
+
   return {
     id: result.row.id,
     name: result.row.name,
     email: result.row.email,
+    phone: result.row.phone ?? null,
     isActive: Boolean(result.row.isActive),
     createdAt: result.row.createdAt ?? null,
     orderCount: Number(result.row.orderCount),
@@ -90,6 +101,21 @@ export async function getAdminCustomerDetail(
       createdAt: order.createdAt ?? null,
       itemCount: Number(order.itemCount),
     })),
+    notes: notes.map((note) => ({
+      id: note.id,
+      note: note.note,
+      createdAt: note.createdAt ?? null,
+      authorName: note.authorName,
+    })),
+    walletTransactions: walletTransactions.map((entry) => ({
+      id: entry.id,
+      amount: Number(entry.amount),
+      balanceAfter: Number(entry.balanceAfter),
+      reason: entry.reason,
+      sourceType: entry.sourceType,
+      createdAt: entry.createdAt ?? null,
+      actorName: entry.actorName,
+    })),
   }
 }
 
@@ -111,6 +137,25 @@ export async function setCustomerActiveService(
   }
 
   const { id, isActive } = parsed.data
+
+  /**
+   * Staff access is managed exclusively from /admin/staff so the last super
+   * admin cannot be locked out through the customer screen.
+   */
+  const activeStaff = await db
+    .select({ userId: staffProfiles.userId })
+    .from(staffProfiles)
+    .where(eq(staffProfiles.userId, id))
+    .limit(1)
+    .then((rows) => rows[0] ?? null)
+
+  if (activeStaff) {
+    return {
+      success: false,
+      message:
+        "این حساب به عنوان کارمند ثبت شده است. وضعیت دسترسی را از بخش کارکنان مدیریت کنید.",
+    }
+  }
 
   const customer = await setCustomerActiveRepository(id, isActive)
 

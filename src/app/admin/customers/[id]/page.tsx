@@ -9,7 +9,12 @@ import {
 } from "lucide-react"
 
 import { PageHeader } from "@/components/admin/ui"
+import { hasPermission, requirePermission } from "@/app/feature/auth/auth"
 import CustomerStatusButton from "@/app/feature/customer/components/CustomerStatusButton"
+import CustomerProfileForm from "@/app/feature/customer/components/CustomerProfileForm"
+import CustomerAddressManager from "@/app/feature/customer/components/CustomerAddressManager"
+import CustomerNotesPanel from "@/app/feature/customer/components/CustomerNotesPanel"
+import CustomerWalletPanel from "@/app/feature/customer/components/CustomerWalletPanel"
 
 import { getAdminCustomerDetail } from "@/app/feature/customer/service"
 import { ORDER_STATUS_META } from "@/app/feature/order/types"
@@ -26,12 +31,17 @@ export default async function AdminCustomerDetailPage({
 }: {
   params: Promise<{ id: string }>
 }) {
+  const admin = await requirePermission("customers.view")
+
   const { id } = await params
   const customerId = Number(id)
 
   if (!Number.isInteger(customerId) || customerId <= 0) {
     notFound()
   }
+
+  const canEdit = hasPermission(admin, "customers.update")
+  const canAdjustWallet = hasPermission(admin, "customers.wallet")
 
   const customer = await getAdminCustomerDetail(customerId)
 
@@ -225,19 +235,37 @@ export default async function AdminCustomerDetailPage({
               </div>
 
               <div className="flex items-center justify-between">
-                <dt className="text-muted-foreground">کیف پول</dt>
-                <dd className="font-semibold text-foreground">
-                  {formatPrice(customer.wallet)} تومان
-                </dd>
-              </div>
-
-              <div className="flex items-center justify-between">
                 <dt className="text-muted-foreground">آخرین سفارش</dt>
                 <dd className="font-semibold text-foreground">
                   {formatJalali(customer.lastOrderAt)}
                 </dd>
               </div>
             </dl>
+
+            {canEdit ? (
+              <CustomerProfileForm
+                customer={{
+                  id: customer.id,
+                  name: customer.name,
+                  email: customer.email,
+                  phone: customer.phone,
+                }}
+              />
+            ) : null}
+          </section>
+
+          <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+            <div className="flex items-center gap-2">
+              <Wallet size={17} className="text-primary" />
+              <h2 className="font-bold text-foreground">کیف پول</h2>
+            </div>
+
+            <CustomerWalletPanel
+              userId={customer.id}
+              wallet={customer.wallet}
+              canAdjust={canAdjustWallet}
+              transactions={customer.walletTransactions}
+            />
           </section>
 
           <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
@@ -248,38 +276,45 @@ export default async function AdminCustomerDetailPage({
               </h2>
             </div>
 
-            <div className="mt-4 space-y-3">
-              {customer.addresses.length === 0 && (
-                <p className="text-xs text-muted-foreground">
-                  آدرسی ثبت نشده است.
-                </p>
-              )}
-
-              {customer.addresses.map((address) => (
-                <div
-                  key={address.id}
-                  className="rounded-xl border border-border bg-muted/40 p-3"
-                >
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs font-bold text-foreground">
-                      {address.city}
-                    </p>
-
-                    {address.isDefault && (
-                      <span className="rounded-md bg-primary-soft px-1.5 py-0.5 text-[9px] font-bold text-primary-strong">
-                        پیش‌فرض
-                      </span>
-                    )}
+            {canEdit ? (
+              <CustomerAddressManager
+                userId={customer.id}
+                addresses={customer.addresses}
+              />
+            ) : (
+              <div className="mt-4 space-y-3">
+                {customer.addresses.map((address) => (
+                  <div
+                    key={address.id}
+                    className="rounded-xl border border-border bg-muted/40 p-3 text-[11px]"
+                  >
+                    {address.city} — {address.street}
                   </div>
+                ))}
+              </div>
+            )}
+          </section>
 
-                  <p className="mt-1 text-[11px] leading-6 text-muted-foreground">
-                    {address.street}
-                    <br />
-                    کد پستی: {address.postalCode}
-                  </p>
-                </div>
-              ))}
-            </div>
+          <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+            <h2 className="font-bold text-foreground">یادداشت‌های داخلی</h2>
+
+            {canEdit ? (
+              <CustomerNotesPanel
+                userId={customer.id}
+                notes={customer.notes}
+              />
+            ) : (
+              <ul className="mt-4 space-y-2">
+                {customer.notes.map((note) => (
+                  <li
+                    key={note.id}
+                    className="rounded-xl border border-border bg-muted/40 p-3 text-xs"
+                  >
+                    {note.note}
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
         </div>
       </div>

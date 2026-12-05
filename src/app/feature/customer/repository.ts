@@ -2,6 +2,7 @@ import {
   and,
   desc,
   eq,
+  isNull,
   like,
   or,
   sql,
@@ -101,6 +102,7 @@ export async function getCustomerByIdRepository(id: number) {
       id: users.id,
       name: users.name,
       email: users.email,
+      phone: users.phone,
       wallet: users.wallet,
       isActive: users.isActive,
       createdAt: users.createdAt,
@@ -153,7 +155,7 @@ export async function getCustomerByIdRepository(id: number) {
         isDefault: addresses.isDefault,
       })
       .from(addresses)
-      .where(eq(addresses.userId, id))
+      .where(and(eq(addresses.userId, id), isNull(addresses.deletedAt)))
       .orderBy(desc(addresses.isDefault), addresses.id),
 
     db
