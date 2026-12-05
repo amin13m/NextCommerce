@@ -21,6 +21,18 @@ import {
   Award,
   CreditCard,
   ScrollText,
+  ShieldCheck,
+  UserCog,
+  Bell,
+  ClipboardList,
+  ClipboardCheck,
+  Truck,
+  Warehouse,
+  PackagePlus,
+  ImageIcon,
+  Star,
+  LayoutTemplate,
+  Blocks,
 } from "lucide-react"
 
 import { UserLogout } from "@/app/feature/auth/actions/logout"
@@ -33,43 +45,123 @@ const navigation = [
         label: "داشبورد",
         href: "/admin",
         icon: LayoutDashboard,
+        permission: "dashboard.view",
+      },
+      {
+        label: "اعلان‌ها",
+        href: "/admin/notifications",
+        icon: Bell,
+        badgeKey: "notifications" as const,
+        permission: "notifications.view",
+        module: "notifications",
+      },
+      {
+        label: "وظایف",
+        href: "/admin/tasks",
+        icon: ClipboardList,
+        badgeKey: "tasks" as const,
+        permission: "tasks.view",
+        module: "tasks",
       },
       {
         label: "سفارش‌ها",
         href: "/admin/orders",
         icon: ShoppingBag,
         badgeKey: "orders" as const,
+        permission: "orders.view",
+        module: "orders",
       },
       {
         label: "محصولات",
         href: "/admin/products",
         icon: Package,
+        permission: "products.view",
+        module: "products",
       },
       {
         label: "دسته‌بندی‌ها",
         href: "/admin/categories",
         icon: Tags,
+        permission: "categories.view",
+        module: "categories",
       },
       {
         label: "برندها",
         href: "/admin/brands",
         icon: Award,
+        permission: "brands.view",
+        module: "brands",
+      },
+      {
+        label: "برچسب‌ها",
+        href: "/admin/tags",
+        icon: Tags,
+        permission: "tags.view",
+        module: "tags",
+      },
+      {
+        label: "کتابخانه رسانه",
+        href: "/admin/media",
+        icon: ImageIcon,
+        permission: "media.view",
+        module: "media",
       },
       {
         label: "مشتریان",
         href: "/admin/customers",
         icon: Users,
+        permission: "customers.view",
+        module: "customers",
       },
       {
         label: "موجودی",
         href: "/admin/inventory",
         icon: Boxes,
         badgeKey: "inventory" as const,
+        permission: "inventory.view",
+        module: "inventory",
+      },
+      {
+        label: "آماده‌سازی سفارش",
+        href: "/admin/fulfillment",
+        icon: ClipboardCheck,
+        permission: "fulfillment.view",
+        module: "fulfillment",
+      },
+      {
+        label: "پیک من",
+        href: "/admin/courier",
+        icon: Truck,
+        permission: "courier.view",
+        module: "courier",
+      },
+      {
+        label: "انبارها",
+        href: "/admin/inventory/warehouses",
+        icon: Warehouse,
+        permission: "warehouses.view",
+        module: "warehouses",
+      },
+      {
+        label: "رسید کالا",
+        href: "/admin/inventory/receipts",
+        icon: PackagePlus,
+        permission: "inventory.view",
+        module: "inventory",
+      },
+      {
+        label: "شمارش موجودی",
+        href: "/admin/inventory/counts",
+        icon: ClipboardList,
+        permission: "inventory.view",
+        module: "inventory",
       },
       {
         label: "پرداخت‌ها",
         href: "/admin/payments",
         icon: CreditCard,
+        permission: "payments.view",
+        module: "payments",
       },
     ],
   },
@@ -80,16 +172,36 @@ const navigation = [
         label: "تخفیف‌ها",
         href: "/admin/discounts",
         icon: TicketPercent,
+        permission: "discounts.view",
+        module: "discounts",
+      },
+      {
+        label: "نظرات",
+        href: "/admin/reviews",
+        icon: Star,
+        permission: "reviews.view",
+        module: "reviews",
+      },
+      {
+        label: "محتوا و بنرها",
+        href: "/admin/content",
+        icon: LayoutTemplate,
+        permission: "content.view",
+        module: "content",
       },
       {
         label: "گزارش‌ها",
         href: "/admin/reports",
         icon: BarChart3,
+        permission: "reports.view",
+        module: "reports",
       },
       {
         label: "پیام‌ها",
         href: "/admin/messages",
         icon: MessageSquare,
+        permission: "messages.view",
+        module: "messages",
       },
     ],
   },
@@ -100,12 +212,35 @@ const navigation = [
         label: "تنظیمات فروشگاه",
         href: "/admin/settings",
         icon: Settings,
+        permission: "settings.view",
+        module: "settings",
+      },
+      {
+        label: "ماژول‌ها",
+        href: "/admin/modules",
+        icon: Blocks,
+        permission: "modules.manage",
+      },
+      {
+        label: "کارکنان",
+        href: "/admin/staff",
+        icon: UserCog,
+        permission: "staff.view",
+        module: "staff",
+      },
+      {
+        label: "نقش‌ها و دسترسی‌ها",
+        href: "/admin/settings/roles",
+        icon: ShieldCheck,
+        permission: "roles.view",
+        module: "roles",
       },
       {
         label: "سوابق حسابرسی",
         href: "/admin/audit-logs",
         icon: ScrollText,
-        superAdminOnly: true,
+        permission: "audit.view",
+        module: "audit",
       },
     ],
   },
@@ -116,16 +251,17 @@ interface Props {
   onClose: () => void
   pendingOrders: number
   lowStockCount: number
+  outOfStockCount: number
+  unreadNotifications: number
+  openTasks: number
+  enabledModules: string[]
   user: {
     name: string
     role: string
+    roleLabel: string
+    permissions: string[]
+    isSuperAdmin: boolean
   }
-}
-
-const roleLabels: Record<string, string> = {
-  super_admin: "مدیر کل",
-  admin: "مدیر",
-  user: "کاربر",
 }
 
 export  function AdminSidebar({
@@ -133,18 +269,47 @@ export  function AdminSidebar({
   onClose,
   pendingOrders,
   lowStockCount,
+  outOfStockCount,
+  unreadNotifications,
+  openTasks,
+  enabledModules,
   user,
 }: Props) {
   const pathname = usePathname()
 
-  const badges: Record<"orders" | "inventory", number> = {
+  const badges: Record<
+    "orders" | "inventory" | "notifications" | "tasks",
+    number
+  > = {
     orders: pendingOrders,
-    inventory: lowStockCount,
+    inventory: lowStockCount + outOfStockCount,
+    notifications: unreadNotifications,
+    tasks: openTasks,
   }
+
+  function canAccess(permission: string) {
+    return user.isSuperAdmin || user.permissions.includes(permission)
+  }
+
+  function isModuleAvailable(moduleId: string | undefined) {
+    if (!moduleId) return true
+    return enabledModules.includes(moduleId)
+  }
+
+  const visibleNavigation = navigation
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(
+        (item) =>
+          canAccess(item.permission) &&
+          isModuleAvailable("module" in item ? item.module : undefined)
+      ),
+    }))
+    .filter((group) => group.items.length > 0)
 
   return (
     <aside
-      className={`fixed right-0 top-0 z-[60] flex h-screen w-[270px] flex-col border-l border-border bg-sidebar transition-transform duration-300 lg:top-[72px] lg:h-[calc(100vh-72px)] ${
+      className={`fixed right-0 top-0 z-[70] flex h-screen w-[270px] flex-col border-l border-border bg-sidebar transition-transform duration-300 lg:top-[72px] lg:h-[calc(100vh-72px)] ${
         open ? "translate-x-0" : "translate-x-full lg:translate-x-0"
       }`}
     >
@@ -177,20 +342,14 @@ export  function AdminSidebar({
       </div>
 
       <nav className="flex-1 space-y-7 overflow-y-auto p-4">
-        {navigation.map((group) => (
+        {visibleNavigation.map((group) => (
           <div key={group.title}>
             <p className="mb-3 px-3 text-[11px] font-bold text-muted-foreground">
               {group.title}
             </p>
 
             <div className="space-y-1">
-              {group.items
-                .filter(
-                  (item) =>
-                    !("superAdminOnly" in item) ||
-                    user.role === "super_admin"
-                )
-                .map((item) => {
+              {group.items.map((item) => {
                 const Icon = item.icon
                 const active =
                   item.href === "/admin"
@@ -258,7 +417,7 @@ export  function AdminSidebar({
               {user.name}
             </p>
             <p className="mt-1 text-[11px] text-muted-foreground">
-              {roleLabels[user.role] ?? user.role}
+              {user.roleLabel}
             </p>
           </div>
 

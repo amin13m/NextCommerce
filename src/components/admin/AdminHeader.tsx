@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useSyncExternalStore } from "react"
+import { useState } from "react"
 
 import Link from "next/link"
 
@@ -8,78 +8,47 @@ import {
   Menu,
   Search,
   Bell,
-  Sun,
-  Moon,
   ChevronDown,
+  ClipboardList,
 } from "lucide-react"
+
+import {
+  NOTIFICATION_PRIORITY_META,
+  type NotificationPriority,
+} from "@/app/feature/notifications/types"
+import { formatJalaliDateTime } from "@/lib/format"
+
+interface RecentNotification {
+  id: number
+  title: string
+  body: string
+  href: string | null
+  priority: string
+  createdAt: string | null
+}
 
 interface Props {
   onMenuClick: () => void
-  pendingOrders: number
-  lowStockCount: number
-  outOfStockCount: number
+  unreadNotifications: number
+  recentNotifications: RecentNotification[]
+  openTasks: number
   user: {
     name: string
     role: string
   }
 }
 
-function subscribeToTheme(callback: () => void) {
-  const observer = new MutationObserver(callback)
-
-  observer.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["class"],
-  })
-
-  return () => observer.disconnect()
-}
-
-function getThemeSnapshot() {
-  return document.documentElement.classList.contains("dark")
-}
-
-function getServerThemeSnapshot() {
-  return false
-}
-
 const iconButton =
-  "rounded-xl p-2.5 text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+  "relative rounded-xl p-2.5 text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 focus-visible:ring-offset-2 focus-visible:ring-offset-card"
 
 export function AdminHeader({
   onMenuClick,
-  pendingOrders,
-  lowStockCount,
-  outOfStockCount,
+  unreadNotifications,
+  recentNotifications,
+  openTasks,
   user,
 }: Props) {
-  const dark = useSyncExternalStore(
-    subscribeToTheme,
-    getThemeSnapshot,
-    getServerThemeSnapshot
-  )
   const [showNotifications, setShowNotifications] = useState(false)
-
-  const notifications = [
-    pendingOrders > 0
-      ? {
-          id: "orders",
-          text: `${pendingOrders.toLocaleString("fa-IR")} سفارش در انتظار پردازش است.`,
-          href: "/admin/orders?status=pending",
-        }
-      : null,
-    lowStockCount + outOfStockCount > 0
-      ? {
-          id: "stock",
-          text: `${lowStockCount.toLocaleString("fa-IR")} محصول کم‌موجود و ${outOfStockCount.toLocaleString("fa-IR")} محصول ناموجود است.`,
-          href: "/admin/inventory",
-        }
-      : null,
-  ].filter((item): item is NonNullable<typeof item> => item !== null)
-
-  function toggleTheme() {
-    document.documentElement.classList.toggle("dark")
-  }
 
   return (
     <header className="sticky top-16 z-30 flex h-[76px] items-center justify-between border-b border-border bg-card/95 px-4 backdrop-blur-md sm:px-6 lg:top-[72px] lg:px-8">
@@ -92,10 +61,17 @@ export function AdminHeader({
           <Menu size={20} />
         </button>
 
-        <div className="hidden h-10 w-[300px] items-center gap-3 rounded-xl border border-border bg-muted/60 px-3 transition focus-within:border-primary/40 focus-within:bg-card focus-within:ring-2 focus-within:ring-primary/15 sm:flex">
+        <form
+          action="/admin/search"
+          method="get"
+          role="search"
+          className="hidden h-10 w-[300px] items-center gap-3 rounded-xl border border-border bg-muted/60 px-3 transition focus-within:border-primary/40 focus-within:bg-card focus-within:ring-2 focus-within:ring-primary/15 sm:flex"
+        >
           <Search size={18} className="shrink-0 text-muted-foreground" />
 
           <input
+            name="q"
+            aria-label="جستجو در پنل مدیریت"
             placeholder="جستجو در پنل مدیریت..."
             className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
           />
@@ -103,7 +79,7 @@ export function AdminHeader({
           <kbd className="shrink-0 rounded-md border border-border bg-card px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
             ⌘ K
           </kbd>
-        </div>
+        </form>
 
         <span className="text-sm font-bold text-foreground sm:hidden">
           داشبورد مدیریت
@@ -111,52 +87,106 @@ export function AdminHeader({
       </div>
 
       <div className="flex items-center gap-1 sm:gap-2">
-{/*        <button
-          onClick={toggleTheme}
-          aria-label="تغییر تم"
-          aria-pressed={dark}
+        <Link
+          href="/admin/tasks"
+          aria-label={`وظایف (${openTasks} باز)`}
           className={iconButton}
         >
-          {dark ? <Sun size={19} /> : <Moon size={19} />}
-        </button>*/}
+          <ClipboardList size={20} />
+
+          {openTasks > 0 && (
+            <span className="absolute -left-1 -top-1 flex min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground ring-2 ring-card">
+              {openTasks.toLocaleString("fa-IR")}
+            </span>
+          )}
+        </Link>
 
         <div className="relative">
           <button
             onClick={() => setShowNotifications(!showNotifications)}
             aria-label="اعلان‌ها"
             aria-expanded={showNotifications}
-            className={`relative ${iconButton}`}
+            className={iconButton}
           >
             <Bell size={20} />
 
-            {notifications.length > 0 && (
-              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-danger ring-2 ring-card" />
+            {unreadNotifications > 0 && (
+              <span className="absolute -left-1 -top-1 flex min-w-5 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white ring-2 ring-card">
+                {unreadNotifications.toLocaleString("fa-IR")}
+              </span>
             )}
           </button>
 
           {showNotifications && (
-            <div className="absolute left-0 top-12 w-72 rounded-2xl border border-border bg-surface-elevated p-4 shadow-[0_24px_50px_-24px_rgba(15,23,42,0.28)]">
-              <p className="font-bold text-foreground">
-                اعلان‌ها
-              </p>
+            <div className="absolute left-0 top-12 w-80 rounded-2xl border border-border bg-surface-elevated p-4 shadow-[0_24px_50px_-24px_rgba(15,23,42,0.28)]">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-bold text-foreground">اعلان‌ها</p>
+
+                <Link
+                  href="/admin/notifications"
+                  onClick={() => setShowNotifications(false)}
+                  className="text-[11px] font-semibold text-primary hover:text-primary-hover"
+                >
+                  مشاهده همه
+                </Link>
+              </div>
 
               <div className="mt-3 space-y-2 text-sm">
-                {notifications.length === 0 && (
+                {recentNotifications.length === 0 && (
                   <p className="rounded-xl border border-border bg-muted/60 p-3 text-muted-foreground">
                     اعلان جدیدی وجود ندارد.
                   </p>
                 )}
 
-                {notifications.map((notification) => (
-                  <Link
-                    key={notification.id}
-                    href={notification.href}
-                    onClick={() => setShowNotifications(false)}
-                    className="block rounded-xl border border-border bg-muted/60 p-3 text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
-                  >
-                    {notification.text}
-                  </Link>
-                ))}
+                {recentNotifications.map((notification) => {
+                  const priority =
+                    NOTIFICATION_PRIORITY_META[
+                      notification.priority as NotificationPriority
+                    ] ?? NOTIFICATION_PRIORITY_META.normal
+
+                  const content = (
+                    <>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`h-2 w-2 shrink-0 rounded-full ${priority.dot}`}
+                        />
+                        <p className="font-semibold text-foreground">
+                          {notification.title}
+                        </p>
+                      </div>
+
+                      <p className="mt-1 line-clamp-2 text-xs leading-6 text-muted-foreground">
+                        {notification.body}
+                      </p>
+
+                      {notification.createdAt && (
+                        <p className="mt-1 text-[10px] text-muted-foreground">
+                          {formatJalaliDateTime(
+                            new Date(notification.createdAt)
+                          )}
+                        </p>
+                      )}
+                    </>
+                  )
+
+                  return notification.href ? (
+                    <Link
+                      key={notification.id}
+                      href={notification.href}
+                      onClick={() => setShowNotifications(false)}
+                      className="block rounded-xl border border-border bg-muted/60 p-3 transition-colors hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+                    >
+                      {content}
+                    </Link>
+                  ) : (
+                    <div
+                      key={notification.id}
+                      className="rounded-xl border border-border bg-muted/60 p-3"
+                    >
+                      {content}
+                    </div>
+                  )
+                })}
               </div>
             </div>
           )}
