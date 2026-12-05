@@ -30,6 +30,28 @@ import {
   guestCarts,
   guestCartItems,
   adminLogCleanups,
+  roles,
+  permissions,
+  rolePermissions,
+  staffProfiles,
+  userRoles,
+  notificationReads,
+  tasks,
+  taskHistory,
+  warehouses,
+  warehouseStock,
+  inventoryMovements,
+  inventoryReceipts,
+  inventoryCounts,
+  inventoryCountItems,
+  fulfillments,
+  fulfillmentHistory,
+  brands,
+  banners,
+  customerNotes,
+  walletTransactions,
+  contactMessages,
+  messageReplies,
 } from "./schema"
 
 /* ================= USERS ================= */
@@ -37,6 +59,9 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   addresses: many(addresses),
   sessions: many(sessions),
   notifications: many(notifications),
+  customerNotes: many(customerNotes),
+  walletTransactions: many(walletTransactions),
+  contactMessages: many(contactMessages),
 
   orders: many(orders),
   reviews: many(reviews),
@@ -50,7 +75,89 @@ export const usersRelations = relations(users, ({ one, many }) => ({
     fields: [users.avatarMediaId],
     references: [media.id],
   }),
+
+  staffProfile: one(staffProfiles, {
+    fields: [users.id],
+    references: [staffProfiles.userId],
+    relationName: "staff_profile_user",
+  }),
+
+  roleAssignments: many(userRoles, {
+    relationName: "user_role_assignments",
+  }),
 }))
+
+/* ================= RBAC ROLES ================= */
+export const rolesRelations = relations(roles, ({ many }) => ({
+  permissions: many(rolePermissions),
+  assignments: many(userRoles),
+}))
+
+/* ================= RBAC PERMISSIONS ================= */
+export const permissionsRelations = relations(
+  permissions,
+  ({ many }) => ({
+    roles: many(rolePermissions),
+  })
+)
+
+/* ================= ROLE ↔ PERMISSION ================= */
+export const rolePermissionsRelations = relations(
+  rolePermissions,
+  ({ one }) => ({
+    role: one(roles, {
+      fields: [rolePermissions.roleId],
+      references: [roles.id],
+    }),
+    permission: one(permissions, {
+      fields: [rolePermissions.permissionId],
+      references: [permissions.id],
+    }),
+  })
+)
+
+/* ================= STAFF PROFILE ================= */
+export const staffProfilesRelations = relations(
+  staffProfiles,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [staffProfiles.userId],
+      references: [users.id],
+      relationName: "staff_profile_user",
+    }),
+    creator: one(users, {
+      fields: [staffProfiles.createdBy],
+      references: [users.id],
+      relationName: "staff_profile_creator",
+    }),
+  })
+)
+
+/* ================= USER ↔ ROLE ================= */
+export const userRolesRelations = relations(
+  userRoles,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [userRoles.userId],
+      references: [users.id],
+      relationName: "user_role_assignments",
+    }),
+    role: one(roles, {
+      fields: [userRoles.roleId],
+      references: [roles.id],
+    }),
+    assignedByUser: one(users, {
+      fields: [userRoles.assignedBy],
+      references: [users.id],
+      relationName: "user_role_assigned_by",
+    }),
+    revokedByUser: one(users, {
+      fields: [userRoles.revokedBy],
+      references: [users.id],
+      relationName: "user_role_revoked_by",
+    }),
+  })
+)
 
 /* ================= ADDRESSES ================= */
 export const addressesRelations = relations(addresses, ({ one }) => ({
@@ -71,16 +178,83 @@ export const sessionsRelations = relations(sessions, ({ one }) => ({
 /* ================= NOTIFICATIONS ================= */
 export const notificationsRelations = relations(
   notifications,
-  ({ one }) => ({
+  ({ one, many }) => ({
     user: one(users, {
       fields: [notifications.userId],
+      references: [users.id],
+    }),
+    role: one(roles, {
+      fields: [notifications.roleId],
+      references: [roles.id],
+    }),
+    reads: many(notificationReads),
+  })
+)
+
+export const notificationReadsRelations = relations(
+  notificationReads,
+  ({ one }) => ({
+    notification: one(notifications, {
+      fields: [notificationReads.notificationId],
+      references: [notifications.id],
+    }),
+    user: one(users, {
+      fields: [notificationReads.userId],
       references: [users.id],
     }),
   })
 )
 
+/* ================= TASKS ================= */
+export const tasksRelations = relations(tasks, ({ one, many }) => ({
+  assignedUser: one(users, {
+    fields: [tasks.assignedUserId],
+    references: [users.id],
+    relationName: "task_assigned_user",
+  }),
+  assignedRole: one(roles, {
+    fields: [tasks.assignedRoleId],
+    references: [roles.id],
+  }),
+  createdByUser: one(users, {
+    fields: [tasks.createdBy],
+    references: [users.id],
+    relationName: "task_created_by",
+  }),
+  completedByUser: one(users, {
+    fields: [tasks.completedBy],
+    references: [users.id],
+    relationName: "task_completed_by",
+  }),
+  cancelledByUser: one(users, {
+    fields: [tasks.cancelledBy],
+    references: [users.id],
+    relationName: "task_cancelled_by",
+  }),
+  history: many(taskHistory),
+}))
+
+export const taskHistoryRelations = relations(
+  taskHistory,
+  ({ one }) => ({
+    task: one(tasks, {
+      fields: [taskHistory.taskId],
+      references: [tasks.id],
+    }),
+    actor: one(users, {
+      fields: [taskHistory.actorId],
+      references: [users.id],
+      relationName: "task_history_actor",
+    }),
+  })
+)
+
 /* ================= PRODUCTS ================= */
-export const productsRelations=relations(products,({many})=>({
+export const productsRelations=relations(products,({one,many})=>({
+  brandRecord: one(brands, {
+    fields: [products.brandId],
+    references: [brands.id],
+  }),
   variants:many(productVariants),
   reviews:many(reviews),
   wishlist:many(wishlist),
@@ -90,6 +264,89 @@ export const productsRelations=relations(products,({many})=>({
   inventoryLogs:many(inventoryLogs),
   productMedia:many(productMedia)
 }));
+
+/* ================= BRANDS ================= */
+export const brandsRelations = relations(brands, ({ one, many }) => ({
+  logo: one(media, {
+    fields: [brands.logoMediaId],
+    references: [media.id],
+  }),
+  products: many(products),
+}));
+
+/* ================= BANNERS ================= */
+export const bannersRelations = relations(banners, ({ one }) => ({
+  media: one(media, {
+    fields: [banners.mediaId],
+    references: [media.id],
+  }),
+  creator: one(users, {
+    fields: [banners.createdBy],
+    references: [users.id],
+  }),
+}));
+
+/* ================= CUSTOMER NOTES / WALLET ================= */
+export const customerNotesRelations = relations(
+  customerNotes,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [customerNotes.userId],
+      references: [users.id],
+    }),
+    author: one(users, {
+      fields: [customerNotes.authorId],
+      references: [users.id],
+      relationName: "customer_note_author",
+    }),
+  })
+)
+
+export const walletTransactionsRelations = relations(
+  walletTransactions,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [walletTransactions.userId],
+      references: [users.id],
+    }),
+    actor: one(users, {
+      fields: [walletTransactions.actorId],
+      references: [users.id],
+      relationName: "wallet_transaction_actor",
+    }),
+  })
+)
+
+/* ================= CONTACT MESSAGES ================= */
+export const contactMessagesRelations = relations(
+  contactMessages,
+  ({ one, many }) => ({
+    user: one(users, {
+      fields: [contactMessages.userId],
+      references: [users.id],
+    }),
+    assignee: one(users, {
+      fields: [contactMessages.assignedTo],
+      references: [users.id],
+      relationName: "contact_message_assignee",
+    }),
+    replies: many(messageReplies),
+  })
+)
+
+export const messageRepliesRelations = relations(
+  messageReplies,
+  ({ one }) => ({
+    message: one(contactMessages, {
+      fields: [messageReplies.messageId],
+      references: [contactMessages.id],
+    }),
+    author: one(users, {
+      fields: [messageReplies.authorId],
+      references: [users.id],
+    }),
+  })
+)
 
 /* ================= PRODUCT IMAGES ================= */
 
@@ -367,6 +624,137 @@ export const adminLogCleanupsRelations = relations(
   ({ one }) => ({
     admin: one(users, {
       fields: [adminLogCleanups.adminId],
+      references: [users.id],
+    }),
+  })
+)
+
+/* ================= WAREHOUSES ================= */
+export const warehousesRelations = relations(warehouses, ({ many }) => ({
+  stock: many(warehouseStock),
+  receipts: many(inventoryReceipts),
+  counts: many(inventoryCounts),
+  fulfillments: many(fulfillments),
+}))
+
+export const warehouseStockRelations = relations(
+  warehouseStock,
+  ({ one }) => ({
+    warehouse: one(warehouses, {
+      fields: [warehouseStock.warehouseId],
+      references: [warehouses.id],
+    }),
+    product: one(products, {
+      fields: [warehouseStock.productId],
+      references: [products.id],
+    }),
+    variant: one(productVariants, {
+      fields: [warehouseStock.variantId],
+      references: [productVariants.id],
+    }),
+  })
+)
+
+/* ================= INVENTORY MOVEMENTS ================= */
+export const inventoryMovementsRelations = relations(
+  inventoryMovements,
+  ({ one }) => ({
+    warehouse: one(warehouses, {
+      fields: [inventoryMovements.warehouseId],
+      references: [warehouses.id],
+    }),
+    product: one(products, {
+      fields: [inventoryMovements.productId],
+      references: [products.id],
+    }),
+    variant: one(productVariants, {
+      fields: [inventoryMovements.variantId],
+      references: [productVariants.id],
+    }),
+    actor: one(users, {
+      fields: [inventoryMovements.actorId],
+      references: [users.id],
+    }),
+  })
+)
+
+/* ================= INVENTORY RECEIPTS / COUNTS ================= */
+export const inventoryReceiptsRelations = relations(
+  inventoryReceipts,
+  ({ one }) => ({
+    warehouse: one(warehouses, {
+      fields: [inventoryReceipts.warehouseId],
+      references: [warehouses.id],
+    }),
+    product: one(products, {
+      fields: [inventoryReceipts.productId],
+      references: [products.id],
+    }),
+    variant: one(productVariants, {
+      fields: [inventoryReceipts.variantId],
+      references: [productVariants.id],
+    }),
+  })
+)
+
+export const inventoryCountsRelations = relations(
+  inventoryCounts,
+  ({ many }) => ({
+    items: many(inventoryCountItems),
+  })
+)
+
+export const inventoryCountItemsRelations = relations(
+  inventoryCountItems,
+  ({ one }) => ({
+    count: one(inventoryCounts, {
+      fields: [inventoryCountItems.countId],
+      references: [inventoryCounts.id],
+    }),
+    product: one(products, {
+      fields: [inventoryCountItems.productId],
+      references: [products.id],
+    }),
+    variant: one(productVariants, {
+      fields: [inventoryCountItems.variantId],
+      references: [productVariants.id],
+    }),
+  })
+)
+
+/* ================= FULFILLMENTS ================= */
+export const fulfillmentsRelations = relations(
+  fulfillments,
+  ({ one, many }) => ({
+    order: one(orders, {
+      fields: [fulfillments.orderId],
+      references: [orders.id],
+    }),
+    warehouse: one(warehouses, {
+      fields: [fulfillments.warehouseId],
+      references: [warehouses.id],
+    }),
+    assignedUser: one(users, {
+      fields: [fulfillments.assignedUserId],
+      references: [users.id],
+    }),
+    courier: one(users, {
+      fields: [fulfillments.courierId],
+      references: [users.id],
+    }),
+    history: many(fulfillmentHistory),
+  })
+)
+
+export const fulfillmentHistoryRelations = relations(
+  fulfillmentHistory,
+  ({ one }) => ({
+    fulfillment: one(fulfillments, {
+      fields: [fulfillmentHistory.fulfillmentId],
+      references: [fulfillments.id],
+    }),
+    actor: one(users, {
+      fields: [fulfillmentHistory.actorId],
       references: [users.id],
     }),
   })

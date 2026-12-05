@@ -43,6 +43,41 @@
       "when": 1796222262907,
       "tag": "0005_normalize_cod_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796381610077,
+      "tag": "0006_happy_rockslide",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796384919093,
+      "tag": "0007_store_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796388310737,
+      "tag": "0008_purple_redwing",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796391073075,
+      "tag": "0009_phase4_operations",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796453242782,
+      "tag": "0010_public_thunderbolt_ross",
+      "breakpoints": true
     }
   ]
 }
