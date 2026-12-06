@@ -12,6 +12,7 @@ import {
 import { db } from "@/db"
 import {
   products,
+  reviewHistory,
   reviews,
   users,
 } from "@/db/schema"
@@ -168,10 +169,22 @@ export async function getReviewByIdRepository(id: number) {
 }
 
 /**
- * Recomputes the cached product rating from approved reviews only. The stored
- * value uses one decimal place scaled by 10 (`45` renders as `4.5`).
+ * Recomputes the cached product rating from the latest approved review of each
+ * customer. Pending, rejected and deleted reviews are excluded, and a customer
+ * can never contribute more than one rating even if legacy rows exist. The
+ * stored value uses one decimal place scaled by 10 (`45` renders as `4.5`).
  */
 export function recalculateProductRatingTx(tx: DbTx, productId: number) {
+  const latestApproved = sql`${reviews.id} = (
+    SELECT r2.id
+    FROM reviews r2
+    WHERE r2.product_id = ${reviews.productId}
+      AND r2.user_id = ${reviews.userId}
+      AND r2.status = 'approved'
+    ORDER BY r2.updated_at DESC, r2.id DESC
+    LIMIT 1
+  )`
+
   const aggregate = tx
     .select({
       total: count(),
@@ -181,7 +194,8 @@ export function recalculateProductRatingTx(tx: DbTx, productId: number) {
     .where(
       and(
         eq(reviews.productId, productId),
-        eq(reviews.status, "approved")
+        eq(reviews.status, "approved"),
+        latestApproved
       )
     )
     .get()
@@ -206,6 +220,19 @@ export async function updateReviewStatusRepository(
   moderationNote: string | null
 ): Promise<AdminReviewListItem | null> {
   return db.transaction((tx) => {
+    const before = tx
+      .select({
+        userId: reviews.userId,
+        rating: reviews.rating,
+        comment: reviews.comment,
+        status: reviews.status,
+      })
+      .from(reviews)
+      .where(eq(reviews.id, id))
+      .get()
+
+    if (!before) return null
+
     const updated = tx
       .update(reviews)
       .set({
@@ -220,6 +247,20 @@ export async function updateReviewStatusRepository(
       .get()
 
     if (!updated) return null
+
+    tx.insert(reviewHistory)
+      .values({
+        reviewId: id,
+        userId: before.userId,
+        productId: updated.productId,
+        rating: before.rating,
+        comment: before.comment,
+        status: before.status as ReviewStatus,
+        changeType: "moderated",
+        changedBy: moderatorId,
+        createdAt: new Date(),
+      })
+      .run()
 
     recalculateProductRatingTx(tx, updated.productId)
 
@@ -256,6 +297,34 @@ export async function updateReviewStatusRepository(
 
 export async function deleteReviewRepository(id: number) {
   return db.transaction((tx) => {
+    const existing = tx
+      .select({
+        userId: reviews.userId,
+        productId: reviews.productId,
+        rating: reviews.rating,
+        comment: reviews.comment,
+        status: reviews.status,
+      })
+      .from(reviews)
+      .where(eq(reviews.id, id))
+      .get()
+
+    if (!existing) return null
+
+    tx.insert(reviewHistory)
+      .values({
+        reviewId: id,
+        userId: existing.userId,
+        productId: existing.productId,
+        rating: existing.rating,
+        comment: existing.comment,
+        status: existing.status as ReviewStatus,
+        changeType: "deleted",
+        changedBy: null,
+        createdAt: new Date(),
+      })
+      .run()
+
     const deleted = tx
       .delete(reviews)
       .where(eq(reviews.id, id))

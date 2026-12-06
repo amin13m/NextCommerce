@@ -86,6 +86,12 @@ export const MODULE_DEFINITIONS: ModuleDefinition[] = [
     dependencies: ["products"],
   },
   {
+    id: "questions",
+    title: "پرسش و پاسخ محصولات",
+    description: "پرسش‌های مشتریان، پاسخ کارکنان و تاریخچه پاسخ‌ها.",
+    dependencies: ["products", "customers"],
+  },
+  {
     id: "media",
     title: "کتابخانه رسانه",
     description: "بارگذاری و مدیریت تصاویر محصول و محتوا.",

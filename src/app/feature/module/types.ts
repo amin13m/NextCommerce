@@ -12,6 +12,7 @@ export type ModuleId =
   | "courier"
   | "discounts"
   | "reviews"
+  | "questions"
   | "media"
   | "messages"
   | "reports"

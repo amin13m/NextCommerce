@@ -52,3 +52,30 @@ export interface ProductReviewDisplay {
   userName: string
   createdAt: Date | null
 }
+
+export type ReviewEligibilityReason =
+  | "ok"
+  | "not_authenticated"
+  | "not_purchased"
+  | "not_delivered"
+
+export interface ReviewEligibility {
+  eligible: boolean
+  reason: ReviewEligibilityReason
+  orderItemId: number | null
+}
+
+export interface CustomerReviewState {
+  id: number
+  productId: number
+  rating: number
+  comment: string | null
+  status: ReviewStatus
+  createdAt: Date | null
+  updatedAt: Date | null
+}
+
+export interface ProductReviewContext {
+  review: CustomerReviewState | null
+  eligibility: ReviewEligibility
+}

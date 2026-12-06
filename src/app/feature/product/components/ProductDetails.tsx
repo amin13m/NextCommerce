@@ -20,13 +20,42 @@ import { formatJalali } from "@/lib/format"
 
 import AddToCartButton from "@/app/feature/cart/components/AddToCartButton"
 import WishlistButton from "@/app/feature/wishlist/components/WishlistButton"
-import type { ProductReviewDisplay } from "@/app/feature/review/types"
+import ProductReviewForm from "@/app/feature/review/components/ProductReviewForm"
+import type {
+  ProductReviewContext,
+  ProductReviewDisplay,
+} from "@/app/feature/review/types"
+import ProductQuestionForm from "@/app/feature/question/components/ProductQuestionForm"
+import type { ProductQuestionSection } from "@/app/feature/question/types"
 import { formatPrice, getFinalPrice } from "../utils"
 import type { ProductDetailData } from "../types"
 
 interface ProductDetailsProps {
   product: ProductDetailData
   reviews?: ProductReviewDisplay[]
+  reviewContext?: ProductReviewContext
+  questionSection?: ProductQuestionSection
+  isAuthenticated?: boolean
+}
+
+const EMPTY_REVIEW_CONTEXT: ProductReviewContext = {
+  review: null,
+  eligibility: {
+    eligible: false,
+    reason: "not_authenticated",
+    orderItemId: null,
+  },
+}
+
+const EMPTY_QUESTION_SECTION: ProductQuestionSection = {
+  questions: [],
+  customerQuestions: [],
+}
+
+const QUESTION_STATUS_LABEL: Record<string, string> = {
+  pending: "در انتظار پاسخ",
+  answered: "پاسخ داده شده",
+  closed: "بسته شده",
 }
 
 const FALLBACK_IMAGE = "/uploads/asus-rog-strix-helios-black-1-1500x1500.jpg"
@@ -34,6 +63,9 @@ const FALLBACK_IMAGE = "/uploads/asus-rog-strix-helios-black-1-1500x1500.jpg"
 export default function ProductDetails({
   product,
   reviews = [],
+  reviewContext = EMPTY_REVIEW_CONTEXT,
+  questionSection = EMPTY_QUESTION_SECTION,
+  isAuthenticated = false,
 }: ProductDetailsProps) {
   const images = useMemo(() => {
     const mediaImages = [...product.media]
@@ -384,49 +416,140 @@ export default function ProductDetails({
             )}
 
             {activeTab === "reviews" && (
-              <div className="space-y-3">
+              <div className="space-y-4">
                 {reviews.length === 0 ? (
                   <div className="text-sm text-muted-foreground">
-                    هنوز نظری ثبت نشده است.
+                    هنوز نظر تأییدشده‌ای ثبت نشده است.
                   </div>
                 ) : (
-                  reviews.map((review) => (
-                    <article
-                      key={review.id}
-                      className="rounded-xl border border-border bg-muted/30 p-4"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-sm font-bold">{review.userName}</p>
-                        <span className="text-[10px] text-muted-foreground">
-                          {formatJalali(review.createdAt)}
-                        </span>
-                      </div>
+                  <div className="space-y-3">
+                    {reviews.map((review) => (
+                      <article
+                        key={review.id}
+                        className="rounded-xl border border-border bg-muted/30 p-4"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <p className="text-sm font-bold">{review.userName}</p>
+                            <span className="rounded-md bg-success-soft px-2 py-0.5 text-[10px] font-bold text-success-strong">
+                              خرید تأییدشده
+                            </span>
+                          </div>
+                          <span className="text-[10px] text-muted-foreground">
+                            {formatJalali(review.createdAt)}
+                          </span>
+                        </div>
 
-                      <div className="mt-2 flex items-center gap-1">
-                        {Array.from({ length: 5 }, (_, index) => (
-                          <Star
-                            key={index}
-                            size={14}
-                            className={
-                              index < review.rating
-                                ? "fill-warning text-warning"
-                                : "text-border"
-                            }
-                          />
-                        ))}
-                      </div>
+                        <div className="mt-2 flex items-center gap-1">
+                          {Array.from({ length: 5 }, (_, index) => (
+                            <Star
+                              key={index}
+                              size={14}
+                              className={
+                                index < review.rating
+                                  ? "fill-warning text-warning"
+                                  : "text-border"
+                              }
+                            />
+                          ))}
+                        </div>
 
-                      <p className="mt-2 text-sm leading-7 text-muted-foreground">
-                        {review.comment?.trim() || "بدون متن"}
-                      </p>
-                    </article>
-                  ))
+                        <p className="mt-2 text-sm leading-7 text-muted-foreground">
+                          {review.comment?.trim() || "بدون متن"}
+                        </p>
+                      </article>
+                    ))}
+                  </div>
                 )}
+
+                <ProductReviewForm
+                  productId={product.id}
+                  context={reviewContext}
+                  isAuthenticated={isAuthenticated}
+                />
               </div>
             )}
 
             {activeTab === "questions" && (
-              <div className="text-sm text-muted-foreground">هنوز پرسشی ثبت نشده است.</div>
+              <div className="space-y-4">
+                {questionSection.customerQuestions.length > 0 && (
+                  <div className="space-y-2">
+                    <h3 className="text-sm font-bold text-foreground">
+                      پرسش‌های شما
+                    </h3>
+
+                    {questionSection.customerQuestions.map((item) => (
+                      <article
+                        key={`own-${item.id}`}
+                        className="rounded-xl border border-primary/30 bg-primary/5 p-4"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-sm font-semibold text-foreground">
+                            {item.question}
+                          </p>
+                          <span className="rounded-lg bg-warning-soft px-2 py-1 text-[10px] font-bold text-warning-strong">
+                            {QUESTION_STATUS_LABEL[item.status] ?? item.status}
+                          </span>
+                        </div>
+
+                        {item.answer ? (
+                          <p className="mt-2 rounded-lg bg-background/70 p-3 text-sm leading-7 text-muted-foreground">
+                            <span className="font-semibold text-foreground">
+                              پاسخ کارشناس:{" "}
+                            </span>
+                            {item.answer}
+                          </p>
+                        ) : (
+                          <p className="mt-2 text-xs text-muted-foreground">
+                            پرسش شما در صف بررسی کارشناسان است.
+                          </p>
+                        )}
+                      </article>
+                    ))}
+                  </div>
+                )}
+
+                <div className="space-y-3">
+                  <h3 className="text-sm font-bold text-foreground">
+                    پرسش و پاسخ کاربران
+                  </h3>
+
+                  {questionSection.questions.length === 0 ? (
+                    <div className="text-sm text-muted-foreground">
+                      هنوز پرسش پاسخ‌داده‌شده‌ای ثبت نشده است.
+                    </div>
+                  ) : (
+                    questionSection.questions.map((item) => (
+                      <article
+                        key={item.id}
+                        id={`question-${item.id}`}
+                        className="rounded-xl border border-border bg-muted/30 p-4"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-sm font-semibold text-foreground">
+                            {item.question}
+                          </p>
+                          <span className="text-[10px] text-muted-foreground">
+                            {formatJalali(item.createdAt)}
+                          </span>
+                        </div>
+
+                        <p className="mt-2 rounded-lg bg-background/70 p-3 text-sm leading-7 text-muted-foreground">
+                          <span className="font-semibold text-foreground">
+                            پاسخ کارشناس:{" "}
+                          </span>
+                          {item.answer}
+                        </p>
+                      </article>
+                    ))
+                  )}
+                </div>
+
+                <ProductQuestionForm
+                  productId={product.id}
+                  isAuthenticated={isAuthenticated}
+                />
+              </div>
             )}
           </div>
         </section>
