@@ -1,10 +1,12 @@
 import Link from "next/link"
+import { redirect } from "next/navigation"
 
 import {
   ArrowLeft,
   CheckCircle2,
   ClipboardList,
   Clock,
+  LogOut,
   Play,
   Search,
   User,
@@ -14,25 +16,25 @@ import {
 import { Button, Input, Select } from "@/components/ui"
 import { EmptyState, PageHeader, Pagination } from "@/components/admin/ui"
 
-import { requirePermission } from "@/app/feature/auth/auth"
-import { quickTaskStatusFormAction } from "@/app/feature/tasks/actions/update"
-import { taskListQuerySchema } from "@/app/feature/tasks/schema"
+import { hasPermission, requirePermission } from "@/app/feature/auth/auth"
 import {
-  getTaskCounts,
-  getTasks,
-} from "@/app/feature/tasks/service"
+  quickTaskReleaseFormAction,
+  quickTaskStartFormAction,
+  quickTaskStatusFormAction,
+} from "@/app/feature/tasks/actions/update"
+import { getTaskCompletionPolicy } from "@/app/feature/tasks/policy"
+import { taskListQuerySchema } from "@/app/feature/tasks/schema"
+import { getTaskCounts, getTasks } from "@/app/feature/tasks/service"
 import {
   OPEN_TASK_STATUSES,
   TASK_PRIORITY_META,
   TASK_STATUS_META,
   TASK_STATUSES,
+  TASK_TYPE_LABELS,
   taskTypeLabel,
   type TaskPriority,
 } from "@/app/feature/tasks/types"
-import {
-  formatJalaliDateTime,
-  formatNumber,
-} from "@/lib/format"
+import { formatJalaliDateTime, formatNumber } from "@/lib/format"
 
 export const dynamic = "force-dynamic"
 
@@ -48,33 +50,96 @@ function relatedHref(type: string | null, id: number | null): string | null {
   if (!type || !id) return null
   if (type === "order") return `/admin/orders/${id}`
   if (type === "product") return `/admin/inventory/${id}`
+  if (type === "product_variant") return `/admin/inventory/variants/${id}`
   if (type === "payment") return `/admin/payments/${id}`
+  if (type === "fulfillment") return `/admin/fulfillment/${id}`
   return null
+}
+
+function buildQueryString(query: {
+  status: string
+  type?: string
+  types?: string
+  priority?: string
+  search?: string
+}): string {
+  const params = new URLSearchParams()
+  params.set("status", query.status)
+  if (query.types) params.set("types", query.types)
+  if (query.type && query.type !== "all") params.set("type", query.type)
+  if (query.priority && query.priority !== "all") {
+    params.set("priority", query.priority)
+  }
+  if (query.search) params.set("search", query.search)
+  return `/admin/tasks?${params.toString()}`
 }
 
 export default async function AdminTasksPage({ searchParams }: PageProps) {
   const user = await requirePermission("tasks.view")
   const params = await searchParams
 
-  const parsed = taskListQuerySchema.safeParse({
-    status: first(params.status),
+  const statusParam = first(params.status)
+
+  /*
+   * The default view is "open tasks". Redirecting makes the URL describe the
+   * data on screen and keeps pagination/bookmarks unambiguous.
+   */
+  if (!statusParam) {
+    redirect(
+      buildQueryString({
+        status: "open",
+        type: first(params.type),
+        types: first(params.types),
+        priority: first(params.priority),
+        search: first(params.search),
+      })
+    )
+  }
+
+  const rawQuery = {
+    status: statusParam,
     type: first(params.type),
+    types: first(params.types),
     priority: first(params.priority),
     search: first(params.search),
     page: first(params.page),
-  })
+  }
 
-  const query = parsed.success
-    ? parsed.data
-    : { status: "open" as const, page: 1 }
+  const parsed = taskListQuerySchema.safeParse(rawQuery)
+
+  if (!parsed.success) {
+    redirect(buildQueryString({ status: "open" }))
+  }
+
+  const query = {
+    ...parsed.data,
+    types: parsed.data.types
+      ? parsed.data.types
+          .split(",")
+          .map((value) => value.trim())
+          .filter(Boolean)
+      : undefined,
+  }
 
   const [result, counts] = await Promise.all([
     getTasks(user, query),
     getTaskCounts(user),
   ])
 
-  const canManage =
-    user.isSuperAdmin || user.permissions.includes("tasks.manage")
+  const canManage = hasPermission(user, "tasks.manage")
+  const canReleaseOther =
+    hasPermission(user, "tasks.manage_all") ||
+    hasPermission(user, "tasks.unassign")
+  const notice = first(params.notice)
+  const noticeType = first(params.noticeType)
+
+  const redirectTo = buildQueryString({
+    status: query.status,
+    type: query.type,
+    types: parsed.data.types,
+    priority: query.priority,
+    search: query.search,
+  })
 
   return (
     <div className="space-y-6">
@@ -110,6 +175,19 @@ export default async function AdminTasksPage({ searchParams }: PageProps) {
         </div>
       </div>
 
+      {notice && (
+        <div
+          role="status"
+          className={`rounded-2xl border p-4 text-sm leading-7 ${
+            noticeType === "error"
+              ? "border-danger/25 bg-danger-soft text-danger-strong"
+              : "border-success/25 bg-success-soft text-success-strong"
+          }`}
+        >
+          {notice}
+        </div>
+      )}
+
       <form
         method="get"
         className="grid grid-cols-1 gap-3 rounded-2xl border border-border bg-card p-4 shadow-sm sm:grid-cols-5"
@@ -135,7 +213,7 @@ export default async function AdminTasksPage({ searchParams }: PageProps) {
           <label htmlFor="status" className="sr-only">
             وضعیت
           </label>
-          <Select id="status" name="status" defaultValue={query.status ?? "open"}>
+          <Select id="status" name="status" defaultValue={query.status}>
             <option value="open">همه وظایف باز</option>
             <option value="all">همه وضعیت‌ها</option>
             {TASK_STATUSES.map((status) => (
@@ -167,12 +245,14 @@ export default async function AdminTasksPage({ searchParams }: PageProps) {
           <label htmlFor="type" className="sr-only">
             نوع وظیفه
           </label>
-          <Input
-            id="type"
-            name="type"
-            defaultValue={query.type ?? ""}
-            placeholder="نوع وظیفه (اختیاری)"
-          />
+          <Select id="type" name="type" defaultValue={query.type ?? "all"}>
+            <option value="all">همه انواع وظیفه</option>
+            {Object.entries(TASK_TYPE_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </Select>
         </div>
 
         <div className="flex gap-2">
@@ -180,7 +260,7 @@ export default async function AdminTasksPage({ searchParams }: PageProps) {
             اعمال
           </Button>
           <Button asChild variant="ghost">
-            <Link href="/admin/tasks">پاک کردن</Link>
+            <Link href="/admin/tasks?status=open">پاک کردن</Link>
           </Button>
         </div>
       </form>
@@ -198,6 +278,16 @@ export default async function AdminTasksPage({ searchParams }: PageProps) {
             const priority =
               TASK_PRIORITY_META[task.priority as TaskPriority]
             const href = relatedHref(task.relatedType, task.relatedId)
+            const isOpen = OPEN_TASK_STATUSES.includes(task.status)
+            const isAssignedToMe = task.assignedUserId === user.id
+            const canRelease =
+              isAssignedToMe && (canManage || canReleaseOther)
+            const completionMode =
+              task.completionSource === "automatic" ? "خودکار" : "دستی"
+            const completionPolicy = getTaskCompletionPolicy({
+              type: task.type,
+              relatedType: task.relatedType,
+            })
 
             return (
               <article
@@ -266,59 +356,131 @@ export default async function AdminTasksPage({ searchParams }: PageProps) {
                         </Link>
                       )}
                     </div>
+
+                    {task.status === "completed" && task.completedAt && (
+                      <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-success/20 bg-success-soft p-3 text-[11px] leading-6 text-success-strong">
+                        <CheckCircle2 size={15} />
+                        <span className="font-semibold">
+                          تکمیل‌شده در {formatJalaliDateTime(task.completedAt)}
+                        </span>
+                        {task.completedByName && (
+                          <span>توسط {task.completedByName}</span>
+                        )}
+                        <span className="rounded-lg bg-success-soft px-2 py-0.5 font-semibold">
+                          {completionMode}
+                        </span>
+                        {task.completionReason && (
+                          <span className="text-success-strong/90">
+                            دلیل: {task.completionReason}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {task.status === "cancelled" && task.cancelledAt && (
+                      <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted/50 p-3 text-[11px] leading-6 text-muted-foreground">
+                        <XCircle size={15} />
+                        <span className="font-semibold">
+                          لغوشده در {formatJalaliDateTime(task.cancelledAt)}
+                        </span>
+                        {task.cancelledByName && (
+                          <span>توسط {task.cancelledByName}</span>
+                        )}
+                        {task.completionReason && (
+                          <span>دلیل: {task.completionReason}</span>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    {canManage &&
-                      OPEN_TASK_STATUSES.includes(task.status) && (
-                        <>
-                          {(task.status === "pending" ||
+                    {isOpen && (
+                      <>
+                        {canManage &&
+                          (task.status === "pending" ||
                             task.status === "waiting") && (
-                            <form action={quickTaskStatusFormAction}>
-                              <input
-                                type="hidden"
-                                name="taskId"
-                                value={task.id}
-                              />
-                              <input
-                                type="hidden"
-                                name="status"
-                                value="in_progress"
-                              />
-                              <Button type="submit" size="sm" variant="outline">
-                                <Play size={14} />
-                                شروع
-                              </Button>
-                            </form>
-                          )}
+                          <form action={quickTaskStartFormAction}>
+                            <input
+                              type="hidden"
+                              name="taskId"
+                              value={task.id}
+                            />
+                            <input
+                              type="hidden"
+                              name="redirectTo"
+                              value={redirectTo}
+                            />
+                            <Button type="submit" size="sm" variant="outline">
+                              <Play size={14} />
+                              شروع
+                            </Button>
+                          </form>
+                        )}
 
+                        {canRelease && (
+                          <form action={quickTaskReleaseFormAction}>
+                            <input
+                              type="hidden"
+                              name="taskId"
+                              value={task.id}
+                            />
+                            <input
+                              type="hidden"
+                              name="redirectTo"
+                              value={redirectTo}
+                            />
+                            <Button type="submit" size="sm" variant="ghost">
+                              <LogOut size={14} />
+                              لغو مسئولیت من
+                            </Button>
+                          </form>
+                        )}
+
+                        {canManage && completionPolicy.mode === "manual" && (
                           <form action={quickTaskStatusFormAction}>
-                            <input type="hidden" name="taskId" value={task.id} />
+                            <input
+                              type="hidden"
+                              name="taskId"
+                              value={task.id}
+                            />
                             <input
                               type="hidden"
                               name="status"
                               value="completed"
                             />
-                            <Button type="submit" size="sm" variant="secondary">
-                              <CheckCircle2 size={14} />
-                              تکمیل
-                            </Button>
-                          </form>
-
-                          <form action={quickTaskStatusFormAction}>
-                            <input type="hidden" name="taskId" value={task.id} />
                             <input
                               type="hidden"
-                              name="status"
-                              value="cancelled"
+                              name="redirectTo"
+                              value={redirectTo}
                             />
-                            <Button type="submit" size="sm" variant="ghost">
-                              <XCircle size={14} />
-                              لغو
+                            <Button type="submit" size="sm" variant="secondary">
+                              <CheckCircle2 size={14} />
+                              تکمیل مدیر
                             </Button>
                           </form>
-                        </>
-                      )}
+                        )}
+
+                        {canManage && (
+                        <form action={quickTaskStatusFormAction}>
+                          <input type="hidden" name="taskId" value={task.id} />
+                          <input
+                            type="hidden"
+                            name="status"
+                            value="cancelled"
+                          />
+                          <input
+                            type="hidden"
+                            name="redirectTo"
+                            value={redirectTo}
+                          />
+                          <Button type="submit" size="sm" variant="ghost">
+                            <XCircle size={14} />
+                            لغو
+                          </Button>
+                        </form>
+                        )}
+                      </>
+                    )}
 
                     <Button asChild size="sm" variant="ghost">
                       <Link href={`/admin/tasks/${task.id}`}>
@@ -338,11 +500,9 @@ export default async function AdminTasksPage({ searchParams }: PageProps) {
               pageCount={result.pageCount}
               basePath="/admin/tasks"
               query={{
-                status:
-                  query.status && query.status !== "all"
-                    ? query.status
-                    : undefined,
-                type: query.type || undefined,
+                status: query.status,
+                type: query.type && query.type !== "all" ? query.type : undefined,
+                types: parsed.data.types,
                 priority:
                   query.priority && query.priority !== "all"
                     ? query.priority

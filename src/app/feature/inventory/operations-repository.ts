@@ -39,7 +39,6 @@ import {
 } from "@/app/feature/tasks/events"
 
 type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
-
 const createdByUser = alias(users, "receipt_created_by")
 const confirmedByUser = alias(users, "receipt_confirmed_by")
 const countCreatedByUser = alias(users, "count_created_by")
@@ -375,6 +374,62 @@ export async function getWarehouseStockRepository(
    RECEIPTS
    ========================================================================== */
 
+export async function getPendingReceiptsForEntityRepository(input: {
+  productId: number
+  variantId?: number | null
+  limit?: number
+}) {
+  const conditions: SQL[] = [
+    eq(inventoryReceipts.productId, input.productId),
+    eq(inventoryReceipts.status, "pending"),
+  ]
+
+  if (input.variantId !== undefined) {
+    conditions.push(
+      input.variantId === null
+        ? isNull(inventoryReceipts.variantId)
+        : eq(inventoryReceipts.variantId, input.variantId)
+    )
+  }
+
+  return db
+    .select({
+      id: inventoryReceipts.id,
+      quantity: inventoryReceipts.quantity,
+      reference: inventoryReceipts.reference,
+      warehouseName: warehouses.name,
+      createdAt: inventoryReceipts.createdAt,
+    })
+    .from(inventoryReceipts)
+    .innerJoin(warehouses, eq(warehouses.id, inventoryReceipts.warehouseId))
+    .where(and(...conditions))
+    .orderBy(desc(inventoryReceipts.createdAt), desc(inventoryReceipts.id))
+    .limit(input.limit ?? 10)
+}
+
+/**
+ * Resolves pending receipts for a variant without trusting a product id from
+ * the browser. Used by task-detail business actions.
+ */
+export async function getPendingReceiptsForVariantRepository(
+  variantId: number,
+  limit = 10
+) {
+  const variant = db
+    .select({ productId: productVariants.productId })
+    .from(productVariants)
+    .where(eq(productVariants.id, variantId))
+    .get()
+
+  if (!variant || variant.productId === null) return []
+
+  return getPendingReceiptsForEntityRepository({
+    productId: variant.productId,
+    variantId,
+    limit,
+  })
+}
+
 export async function getReceiptsRepository(query: {
   status?: string
   search?: string
@@ -641,6 +696,8 @@ export function confirmReceiptRepository(receiptId: number, actorId: number) {
         before,
         after,
         mode: "increment",
+        suppressReceiveTask: true,
+        confirmedReceipt: true,
       })
     } else {
       onInventoryAdjustedTx(tx, {
@@ -649,6 +706,8 @@ export function confirmReceiptRepository(receiptId: number, actorId: number) {
         before,
         after,
         mode: "increment",
+        suppressReceiveTask: true,
+        confirmedReceipt: true,
       })
     }
 

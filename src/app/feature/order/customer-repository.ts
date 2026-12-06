@@ -28,6 +28,7 @@ import { restoreCancelledStock } from "./stock"
 import { onOrderCreatedTx, onOrderCancelledTx } from "@/app/feature/tasks/events"
 import { applyStockChangeTx } from "@/app/feature/inventory/stock-ledger"
 import { syncFulfillmentCanceledForOrderTx } from "@/app/feature/fulfillment/repository"
+import { notifyOrderCustomerTx } from "@/app/feature/notifications/order-events"
 import {
   checkCouponTx,
   findCouponByCodeTx,
@@ -717,6 +718,15 @@ export function cancelCustomerOrderRepository(
         payment?.status === "success" && payment.gateway !== "cod",
     })
 
+    notifyOrderCustomerTx(tx, {
+      orderId,
+      type: "order.cancelled",
+      title: "سفارش شما لغو شد",
+      body: `سفارش #ORD-${orderId} لغو شد و وضعیت آن در صفحه سفارش‌ها قابل مشاهده است.`,
+      priority: "normal",
+      dedupeKey: `customer:order:${orderId}:cancelled`,
+    })
+
     /*
      * Close the operational fulfillment record in the same transaction so a
      * canceled order never stays in the warehouse or courier queue.
@@ -813,6 +823,15 @@ export function confirmCustomerReceiptRepository(
         createdAt: now,
       })
       .run()
+
+    notifyOrderCustomerTx(tx, {
+      orderId,
+      type: "order.receipt_confirmed",
+      title: "تأیید دریافت سفارش ثبت شد",
+      body: `دریافت سفارش #ORD-${orderId} توسط شما تأیید شد. اکنون می‌توانید برای محصولات این سفارش نظر ثبت کنید.`,
+      priority: "normal",
+      dedupeKey: `customer:order:${orderId}:receipt_confirmed`,
+    })
 
     return {
       success: true as const,

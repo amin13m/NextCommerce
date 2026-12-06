@@ -15,6 +15,7 @@ import {
 	linkTagsToProduct,
 	resolveOrCreateTagIds,
 } from "../tag/repository"
+import { onProductArchivedTx } from "../tasks/events"
 import {
 	and,
 	asc,
@@ -835,17 +836,24 @@ export async function updateProductRepository(
 export async function deleteProductRepository(
 	id: number
 ) {
-	const [product] = await db
-		.update(products)
-		.set({
-			status: "archived",
-			deletedAt: new Date(),
-			updatedAt: new Date(),
-		})
-		.where(eq(products.id, id))
-		.returning()
+	return db.transaction((tx) => {
+		const product = tx
+			.update(products)
+			.set({
+				status: "archived",
+				deletedAt: new Date(),
+				updatedAt: new Date(),
+			})
+			.where(eq(products.id, id))
+			.returning()
+			.get()
 
-	return product
+		if (product) {
+			onProductArchivedTx(tx, { productId: id, actorId: null })
+		}
+
+		return product
+	})
 }
 
 

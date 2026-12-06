@@ -30,12 +30,15 @@ import type {
 } from "./types"
 import {
   onCodCollectedTx,
+  onInventoryAdjustedTx,
   onOrderCancelledTx,
   onOrderConfirmedTx,
   onPaymentFailedTx,
   onRefundTx,
+  onVariantInventoryAdjustedTx,
 } from "@/app/feature/tasks/events"
 import { applyStockChangeTx } from "@/app/feature/inventory/stock-ledger"
+import { notifyOrderCustomerTx } from "@/app/feature/notifications/order-events"
 
 /* ==========================================================================
    READ
@@ -79,6 +82,28 @@ export async function getPaymentForUserRepository(
   if (!row || row.userId !== userId) return null
 
   return row
+}
+
+/**
+ * Latest payment for an order, used by task-detail business actions. The
+ * operation services still re-validate the payment status before mutating it.
+ */
+export async function getLatestPaymentForOrderRepository(orderId: number) {
+  return (
+    db
+      .select({
+        id: payments.id,
+        status: payments.status,
+        gateway: payments.gateway,
+        amount: payments.amount,
+        authority: payments.authority,
+      })
+      .from(payments)
+      .where(eq(payments.orderId, orderId))
+      .orderBy(desc(payments.id))
+      .limit(1)
+      .get() ?? null
+  )
 }
 
 export async function insertPaymentEventRepository(data: {
@@ -161,8 +186,12 @@ function restoreOrderStock(
   for (const item of items) {
     if (item.variantId !== null) {
       const variant = tx
-        .select({ stock: productVariants.stock })
+        .select({
+          stock: productVariants.stock,
+          productName: products.name,
+        })
         .from(productVariants)
+        .innerJoin(products, eq(products.id, productVariants.productId))
         .where(eq(productVariants.id, item.variantId))
         .get()
 
@@ -190,12 +219,22 @@ function restoreOrderStock(
           })
           .run()
 
+        onVariantInventoryAdjustedTx(tx, {
+          productId: item.productId,
+          variantId: item.variantId,
+          productName: variant.productName,
+          before,
+          after,
+          mode: "increment",
+          suppressReceiveTask: true,
+        })
+
         continue
       }
     }
 
     const product = tx
-      .select({ stock: products.stock })
+      .select({ stock: products.stock, name: products.name })
       .from(products)
       .where(eq(products.id, item.productId))
       .get()
@@ -224,6 +263,15 @@ function restoreOrderStock(
         createdAt: new Date(),
       })
       .run()
+
+    onInventoryAdjustedTx(tx, {
+      productId: item.productId,
+      productName: product.name,
+      before,
+      after,
+      mode: "increment",
+      suppressReceiveTask: true,
+    })
   }
 }
 
@@ -300,6 +348,15 @@ export function finalizePaymentRepository(
         actorId: null,
         eventType: "order.paid",
       })
+
+      notifyOrderCustomerTx(tx, {
+        orderId: row.orderId,
+        type: "order.paid",
+        title: "پرداخت سفارش تأیید شد",
+        body: `پرداخت سفارش #ORD-${row.orderId} با موفقیت تأیید شد و سفارش برای آماده‌سازی در جریان است.`,
+        priority: "high",
+        dedupeKey: `customer:order:${row.orderId}:paid`,
+      })
     } else if (
       row.orderStatus === "pending" ||
       row.orderStatus === "paid"
@@ -328,6 +385,15 @@ export function finalizePaymentRepository(
         actorId: null,
         customerInitiated: false,
         wasPaid: false,
+      })
+
+      notifyOrderCustomerTx(tx, {
+        orderId: row.orderId,
+        type: "order.cancelled",
+        title: "سفارش به دلیل ناموفق بودن پرداخت لغو شد",
+        body: `پرداخت سفارش #ORD-${row.orderId} ناموفق بود و سفارش لغو شد. در صورت تمایل می‌توانید سفارش جدیدی ثبت کنید.`,
+        priority: "high",
+        dedupeKey: `customer:order:${row.orderId}:payment_failed_cancelled`,
       })
 
       onPaymentFailedTx(tx, {

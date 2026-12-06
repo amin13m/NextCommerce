@@ -1,8 +1,15 @@
 import type { SafeUser } from "@/app/feature/auth/types"
+import { PERMISSIONS } from "@/app/feature/rbac/defaults"
 
 import {
+  canOverrideCompletion,
+  canReopenTasks,
+  getAllowedTaskTransitions,
+  getTaskCompletionPolicy,
+  getTaskExecutionPermissions,
+} from "./policy"
+import {
   addTaskNoteRepository,
-  assignTaskRepository,
   getAssignableRolesRepository,
   getAssignableStaffRepository,
   getOpenTasksForActorRepository,
@@ -10,9 +17,15 @@ import {
   getTaskDetailRepository,
   getTaskTypeCountsRepository,
   getTasksRepository,
-  getVisibleTaskRepository,
+  getTaskByIdRepository,
   isActiveStaffUserRepository,
+  isEligibleTaskAssigneeRepository,
+  isProtectedAssigneeRepository,
+  reassignTaskRepository,
+  releaseTaskRepository,
+  roleCanExecuteTaskRepository,
   roleExistsRepository,
+  startTaskRepository,
   updateTaskStatusRepository,
 } from "./repository"
 import type {
@@ -27,9 +40,68 @@ import type {
   TaskStatus,
 } from "./types"
 
+/* ==========================================================================
+   PERMISSIONS
+   ========================================================================== */
+
+function hasPermission(user: SafeUser, key: string): boolean {
+  return user.isSuperAdmin || user.permissions.includes(key)
+}
+
 export function canManageAllTasks(user: SafeUser): boolean {
+  return hasPermission(user, "tasks.manage_all")
+}
+
+export function canAssignTasks(user: SafeUser): boolean {
   return (
-    user.isSuperAdmin || user.permissions.includes("tasks.assign")
+    canManageAllTasks(user) ||
+    user.permissions.includes("tasks.assign") ||
+    user.permissions.includes("tasks.reassign") ||
+    user.permissions.includes("tasks.unassign")
+  )
+}
+
+export function canReopenTask(user: SafeUser): boolean {
+  return canReopenTasks(user)
+}
+
+/* ==========================================================================
+   CLAIM / RELEASE / VISIBILITY RULES
+   --------------------------------------------------------------------------
+   Server Actions and this service apply the same rule for the same operation.
+   The permission lists below are the single source of truth for both, so an
+   action can never be stricter or looser than the service behind it.
+   ========================================================================== */
+
+export const START_TASK_PERMISSIONS = ["tasks.manage"] as const
+
+export const RELEASE_TASK_PERMISSIONS = [
+  "tasks.manage",
+  "tasks.unassign",
+  "tasks.manage_all",
+] as const
+
+export function canStartTask(user: SafeUser): boolean {
+  return START_TASK_PERMISSIONS.some((permission) =>
+    hasPermission(user, permission)
+  )
+}
+
+/** Releasing your own assignment keeps the workflow permission requirement. */
+export function canReleaseOwnTask(user: SafeUser): boolean {
+  return hasPermission(user, "tasks.manage")
+}
+
+export function canReleaseOthersTask(user: SafeUser): boolean {
+  return canManageAllTasks(user) || user.permissions.includes("tasks.unassign")
+}
+
+/** Unassigned tasks are visible to actors who are allowed to pick work up. */
+export function canSeeUnassignedTasks(user: SafeUser): boolean {
+  return (
+    canManageAllTasks(user) ||
+    user.permissions.includes("tasks.manage") ||
+    user.permissions.includes("tasks.assign")
   )
 }
 
@@ -37,20 +109,88 @@ function roleIds(user: SafeUser): number[] {
   return user.roles.map((role) => role.id)
 }
 
-function canManageTask(
-  user: SafeUser,
-  task: { assignedUserId: number | null; assignedRoleId: number | null }
-): boolean {
+function permissionNames(keys: string[]): string[] {
+  return keys.map(
+    (key) =>
+      PERMISSIONS.find((permission) => permission.key === key)?.name ?? key
+  )
+}
+
+/**
+ * Assignment permission and execution permission are deliberately separate:
+ * an actor may reassign work, but the recipient must be able to perform the
+ * task's business operation. This runs on every path (single, reassignment and
+ * the task UI options) so a direct server call cannot bypass it.
+ */
+async function checkTaskAssigneeEligibility(
+  task: { type: string },
+  assignedUserId: number | null,
+  assignedRoleId: number | null
+): Promise<TaskActionState | null> {
+  const required = getTaskExecutionPermissions(task)
+
+  if (required.length === 0) return null
+
+  const labels = permissionNames(required).join(" یا ")
+
+  if (
+    assignedUserId !== null &&
+    !(await isEligibleTaskAssigneeRepository(assignedUserId, required))
+  ) {
+    return {
+      success: false,
+      message: `کاربر انتخاب‌شده مجوز اجرای این وظیفه را ندارد. مسئول وظیفه باید دسترسی «${labels}» را داشته باشد.`,
+    }
+  }
+
+  if (
+    assignedRoleId !== null &&
+    !(await roleCanExecuteTaskRepository(assignedRoleId, required))
+  ) {
+    return {
+      success: false,
+      message: `نقش انتخاب‌شده مجوز اجرای این وظیفه را ندارد. نقش مسئول باید دسترسی «${labels}» را داشته باشد.`,
+    }
+  }
+
+  return null
+}
+
+type TaskAssignmentShape = {
+  id?: number
+  type?: string
+  status: TaskStatus | string
+  assignedUserId: number | null
+  assignedRoleId: number | null
+  relatedType?: string | null
+}
+
+/**
+ * Detail-page visibility. `visibilityConditions` in the repository is the SQL
+ * mirror of this function and must stay identical to it.
+ */
+function canSeeTask(user: SafeUser, task: TaskAssignmentShape): boolean {
+  if (canManageAllTasks(user)) return true
+  if (task.assignedUserId === user.id) return true
+  if (task.assignedUserId === null && task.assignedRoleId === null) {
+    return canSeeUnassignedTasks(user)
+  }
+  return (
+    task.assignedRoleId !== null &&
+    roleIds(user).includes(task.assignedRoleId)
+  )
+}
+
+function canManageTask(user: SafeUser, task: TaskAssignmentShape): boolean {
   if (user.isSuperAdmin) return true
   if (!user.permissions.includes("tasks.manage")) return false
   if (canManageAllTasks(user)) return true
-
-  return (
-    task.assignedUserId === user.id ||
-    (task.assignedRoleId !== null &&
-      roleIds(user).includes(task.assignedRoleId))
-  )
+  return canSeeTask(user, task)
 }
+
+/* ==========================================================================
+   LIST / DETAIL
+   ========================================================================== */
 
 function toListItem(row: {
   id: number
@@ -70,7 +210,11 @@ function toListItem(row: {
   createdAt: Date
   updatedAt: Date
   completedAt: Date | null
+  completedByName: string | null
   cancelledAt: Date | null
+  cancelledByName: string | null
+  completionReason: string | null
+  completionSource: string | null
 }): TaskListItem {
   const status = row.status as TaskStatus
 
@@ -96,7 +240,14 @@ function toListItem(row: {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     completedAt: row.completedAt,
+    completedByName: row.completedByName,
     cancelledAt: row.cancelledAt,
+    cancelledByName: row.cancelledByName,
+    completionReason: row.completionReason,
+    completionSource:
+      row.completionSource === "automatic" || row.completionSource === "manual"
+        ? row.completionSource
+        : null,
   }
 }
 
@@ -109,6 +260,7 @@ export async function getTasks(
       user.id,
       roleIds(user),
       canManageAllTasks(user),
+      canSeeUnassignedTasks(user),
       query
     )
 
@@ -133,14 +285,7 @@ export async function getTaskDetail(
 
   const item = toListItem(result.task)
 
-  if (!canManageAllTasks(user)) {
-    const visible =
-      item.assignedUserId === user.id ||
-      (item.assignedRoleId !== null &&
-        roleIds(user).includes(item.assignedRoleId))
-
-    if (!visible) return null
-  }
+  if (!canSeeTask(user, item)) return null
 
   const history: TaskHistoryItem[] = result.history.map((row) => ({
     id: row.id,
@@ -153,16 +298,49 @@ export async function getTaskDetail(
     toRoleName: row.toRoleName,
     actorName: row.actorName,
     note: row.note,
+    metadata: parseMetadata(row.metadata),
     createdAt: row.createdAt,
   }))
 
   return {
     ...item,
     createdByName: result.task.createdByName,
-    completedByName: result.task.completedByName,
-    cancelledByName: result.task.cancelledByName,
     history,
   }
+}
+
+function parseMetadata(value: string | null): Record<string, unknown> | null {
+  if (!value) return null
+
+  try {
+    const parsed = JSON.parse(value)
+    return parsed && typeof parsed === "object"
+      ? (parsed as Record<string, unknown>)
+      : null
+  } catch {
+    return null
+  }
+}
+
+/* ==========================================================================
+   STATUS CHANGES
+   ========================================================================== */
+
+export function getTaskTransitionsForUser(
+  user: SafeUser,
+  task: {
+    status: TaskStatus
+    type: string
+    relatedType: string | null
+  }
+): TaskStatus[] {
+  return getAllowedTaskTransitions({
+    status: task.status,
+    type: task.type,
+    relatedType: task.relatedType,
+    canReopen: canReopenTasks(user),
+    canOverrideCompletion: canOverrideCompletion(user),
+  })
 }
 
 export async function updateTaskStatus(
@@ -171,14 +349,14 @@ export async function updateTaskStatus(
   status: TaskStatus,
   note?: string
 ): Promise<TaskActionState> {
-  if (!user.isSuperAdmin && !user.permissions.includes("tasks.manage")) {
+  if (!hasPermission(user, "tasks.manage")) {
     return {
       success: false,
       message: "برای تغییر وضعیت وظیفه دسترسی مدیریت وظایف لازم است.",
     }
   }
 
-  const task = await getVisibleTaskRepository(taskId)
+  const task = await getTaskByIdRepository(taskId)
   if (!task) {
     return { success: false, message: "وظیفه پیدا نشد." }
   }
@@ -190,10 +368,220 @@ export async function updateTaskStatus(
     }
   }
 
-  const result = updateTaskStatusRepository(taskId, status, user.id, note)
+  const fromStatus = task.status as TaskStatus
+
+  if (status === "in_progress" && fromStatus === "completed") {
+    return reopenTask(user, taskId, note ?? "")
+  }
+
+  const allowed = getTaskTransitionsForUser(user, {
+    status: fromStatus,
+    type: task.type,
+    relatedType: task.relatedType,
+  })
+
+  if (!allowed.includes(status)) {
+    return {
+      success: false,
+      message:
+        fromStatus === "completed"
+          ? "بازگشایی این وظیفه به دسترسی بازگشایی و ثبت دلیل نیاز دارد."
+          : "این تغییر وضعیت برای نوع وظیفه مجاز نیست.",
+    }
+  }
+
+  const policy = getTaskCompletionPolicy({
+    type: task.type,
+    relatedType: task.relatedType,
+  })
+
+  const trimmedNote = note?.trim() ?? ""
+
+  if (status === "completed") {
+    if (policy.requiresReason && !trimmedNote) {
+      return {
+        success: false,
+        message: `ثبت دلیل الزامی است. ${policy.description}`,
+      }
+    }
+
+    if (policy.mode === "business" && !canOverrideCompletion(user)) {
+      return {
+        success: false,
+        message: policy.description,
+      }
+    }
+
+    if (policy.mode === "business" && !trimmedNote) {
+      return {
+        success: false,
+        message:
+          "تکمیل دستی این وظیفه فقط با مجوز مدیریت همه وظایف و ثبت دلیل امکان‌پذیر است.",
+      }
+    }
+  }
+
+  const result = updateTaskStatusRepository(taskId, status, user.id, note, {
+    expectedAssignedUserId: task.assignedUserId,
+    expectedAssignedRoleId: task.assignedRoleId,
+    source: "manual",
+    metadata:
+      status === "completed" && policy.mode === "business"
+        ? { override: true, rule: policy.rule ?? null, reason: trimmedNote }
+        : { reason: trimmedNote || null },
+  })
 
   return result
 }
+
+export async function reopenTask(
+  user: SafeUser,
+  taskId: number,
+  note: string
+): Promise<TaskActionState> {
+  if (!canReopenTasks(user)) {
+    return {
+      success: false,
+      message: "برای بازگشایی وظیفه دسترسی اختصاصی بازگشایی لازم است.",
+    }
+  }
+
+  const task = await getTaskByIdRepository(taskId)
+  if (!task) {
+    return { success: false, message: "وظیفه پیدا نشد." }
+  }
+
+  if (task.status !== "completed") {
+    return {
+      success: false,
+      message: "تنها وظیفه تکمیل‌شده قابل بازگشایی است.",
+    }
+  }
+
+  if (!canManageTask(user, task)) {
+    return {
+      success: false,
+      message: "این وظیفه به شما یا نقش شما تخصیص داده نشده است.",
+    }
+  }
+
+  const trimmed = note.trim()
+  if (!trimmed) {
+    return {
+      success: false,
+      message: "ثبت دلیل بازگشایی الزامی است.",
+    }
+  }
+
+  return updateTaskStatusRepository(
+    taskId,
+    "in_progress",
+    user.id,
+    trimmed,
+    {
+      expectedAssignedUserId: task.assignedUserId,
+      expectedAssignedRoleId: task.assignedRoleId,
+      source: "manual",
+      metadata: { reason: trimmed, action: "reopen" },
+    }
+  )
+}
+
+/* ==========================================================================
+   CLAIM / START / RELEASE
+   ========================================================================== */
+
+export async function startTask(
+  user: SafeUser,
+  taskId: number,
+  note?: string
+): Promise<TaskActionState> {
+  if (!canStartTask(user)) {
+    return {
+      success: false,
+      message: "برای شروع وظیفه دسترسی مدیریت وظایف لازم است.",
+    }
+  }
+
+  const task = await getTaskByIdRepository(taskId)
+  if (!task) {
+    return { success: false, message: "وظیفه پیدا نشد." }
+  }
+
+  if (!canSeeTask(user, task)) {
+    return {
+      success: false,
+      message: "این وظیفه به شما یا نقش شما تخصیص داده نشده است.",
+    }
+  }
+
+  if (
+    task.assignedUserId !== null &&
+    task.assignedUserId !== user.id &&
+    !canManageAllTasks(user)
+  ) {
+    return {
+      success: false,
+      message: "این وظیفه به کاربر دیگری تخصیص یافته است.",
+    }
+  }
+
+  return startTaskRepository(taskId, user.id, {
+    canTakeOver:
+      canManageAllTasks(user) || user.permissions.includes("tasks.reassign"),
+    note,
+  })
+}
+
+export async function releaseTask(
+  user: SafeUser,
+  taskId: number,
+  note?: string
+): Promise<TaskActionState> {
+  const task = await getTaskByIdRepository(taskId)
+  if (!task) {
+    return { success: false, message: "وظیفه پیدا نشد." }
+  }
+
+  if (task.assignedUserId === null) {
+    return {
+      success: false,
+      message: "این وظیفه در حال حاضر مسئول مشخصی ندارد.",
+    }
+  }
+
+  const releasingOther = task.assignedUserId !== user.id
+  const canReleaseOther = canReleaseOthersTask(user)
+
+  if (releasingOther && !canReleaseOther) {
+    return {
+      success: false,
+      message: "برای برداشتن مسئولیت کاربر دیگر دسترسی لازم را ندارید.",
+    }
+  }
+
+  if (!releasingOther && !canReleaseOwnTask(user)) {
+    return {
+      success: false,
+      message: "برای لغو مسئولیت وظیفه دسترسی مدیریت وظایف لازم است.",
+    }
+  }
+
+  if (!canSeeTask(user, task) && !canReleaseOther) {
+    return {
+      success: false,
+      message: "این وظیفه به شما یا نقش شما تخصیص داده نشده است.",
+    }
+  }
+
+  return releaseTaskRepository(taskId, user.id, note, {
+    canReleaseOther,
+  })
+}
+
+/* ==========================================================================
+   ASSIGNMENT
+   ========================================================================== */
 
 export async function assignTask(
   user: SafeUser,
@@ -204,16 +592,21 @@ export async function assignTask(
     note?: string | null
   }
 ): Promise<TaskActionState> {
-  if (!user.isSuperAdmin && !user.permissions.includes("tasks.assign")) {
-    return {
-      success: false,
-      message: "برای تخصیص وظیفه دسترسی تخصیص وظایف لازم است.",
-    }
-  }
-
-  const task = await getVisibleTaskRepository(input.taskId)
+  const task = await getTaskByIdRepository(input.taskId)
   if (!task) {
     return { success: false, message: "وظیفه پیدا نشد." }
+  }
+
+  /*
+   * Assignment is authorized by the assignment permissions themselves
+   * (tasks.assign / tasks.reassign / tasks.unassign) plus task visibility.
+   * `tasks.manage` must not be required just to hand work to someone else.
+   */
+  if (!canManageAllTasks(user) && !canSeeTask(user, task)) {
+    return {
+      success: false,
+      message: "این وظیفه به شما یا نقش شما تخصیص داده نشده است.",
+    }
   }
 
   if (["completed", "cancelled"].includes(task.status)) {
@@ -225,11 +618,66 @@ export async function assignTask(
 
   const assignedUserId = input.assignedUserId ?? null
   const assignedRoleId = input.assignedRoleId ?? null
+  const currentUserId = task.assignedUserId ?? null
+  const currentRoleId = task.assignedRoleId ?? null
 
-  if (!assignedUserId && !assignedRoleId) {
+  const unchanged =
+    assignedUserId === currentUserId && assignedRoleId === currentRoleId
+
+  if (unchanged) {
+    return { success: true, message: "مسئول وظیفه تغییری نکرد.", taskId: task.id }
+  }
+
+  const hadAssignment = currentUserId !== null || currentRoleId !== null
+  const hasAssignment = assignedUserId !== null || assignedRoleId !== null
+
+  if (hadAssignment && !hasAssignment) {
+    if (!canManageAllTasks(user) && !user.permissions.includes("tasks.unassign")) {
+      return {
+        success: false,
+        message:
+          "برای برداشتن مسئول وظیفه دسترسی برداشتن مسئولیت لازم است. برای لغو مسئولیت خود از دکمه «لغو مسئولیت من» استفاده کنید.",
+      }
+    }
+  } else if (hadAssignment) {
+    if (!canManageAllTasks(user) && !user.permissions.includes("tasks.reassign")) {
+      return {
+        success: false,
+        message: "برای تغییر مسئول وظیفه دسترسی تغییر مسئول لازم است.",
+      }
+    }
+  } else if (!canManageAllTasks(user) && !user.permissions.includes("tasks.assign")) {
     return {
       success: false,
-      message: "حداقل یک مسئول (کاربر یا نقش) باید انتخاب شود.",
+      message: "برای تخصیص وظیفه دسترسی تخصیص وظایف لازم است.",
+    }
+  }
+
+  if (
+    currentUserId !== null &&
+    currentUserId !== user.id &&
+    !canManageAllTasks(user) &&
+    (await isProtectedAssigneeRepository(currentUserId))
+  ) {
+    return {
+      success: false,
+      message:
+        "این وظیفه در اختیار یک مدیر است و تغییر آن فقط با مجوز مدیریت همه وظایف امکان‌پذیر است.",
+    }
+  }
+
+  const trimmedNote = input.note?.trim() ?? ""
+
+  if (
+    canManageAllTasks(user) &&
+    currentUserId !== null &&
+    currentUserId !== user.id &&
+    (await isProtectedAssigneeRepository(currentUserId)) &&
+    !trimmedNote
+  ) {
+    return {
+      success: false,
+      message: "برای تغییر وظیفه تحت مسئولیت مدیر، ثبت دلیل الزامی است.",
     }
   }
 
@@ -250,29 +698,117 @@ export async function assignTask(
     }
   }
 
-  const result = assignTaskRepository(
+  const ineligible = await checkTaskAssigneeEligibility(
+    task,
+    assignedUserId,
+    assignedRoleId
+  )
+
+  if (ineligible) return ineligible
+
+  const result = reassignTaskRepository(
     input.taskId,
     { assignedUserId, assignedRoleId },
     user.id,
-    input.note
+    {
+      note: input.note,
+      expectedAssignedUserId: currentUserId,
+      expectedAssignedRoleId: currentRoleId,
+      permissions: {
+        canAssign:
+          canManageAllTasks(user) ||
+          user.permissions.includes("tasks.assign"),
+        canReassign:
+          canManageAllTasks(user) ||
+          user.permissions.includes("tasks.reassign"),
+        canUnassign:
+          canManageAllTasks(user) ||
+          user.permissions.includes("tasks.unassign"),
+        canManageAll: canManageAllTasks(user),
+      },
+      metadata: {
+        previousAssignedUserId: currentUserId,
+        previousAssignedRoleId: currentRoleId,
+        managerOverride: canManageAllTasks(user) && !hadAssignment,
+      },
+    }
   )
 
   return result
 }
+
+/* ==========================================================================
+   BUSINESS-AWARE COMPLETION
+   ========================================================================== */
+
+/**
+ * Called only after a task-detail business operation has already succeeded.
+ * It re-reads the task so a concurrent automatic completion is not overwritten,
+ * and it never runs when the operation failed.
+ */
+export async function completeTaskAfterBusinessAction(
+  user: SafeUser,
+  taskId: number,
+  input: {
+    rule: string
+    note: string
+    entityType: string
+    entityId: number
+    operation: string
+  }
+): Promise<TaskActionState> {
+  const task = await getTaskByIdRepository(taskId)
+
+  if (!task) {
+    return { success: false, message: "وظیفه پیدا نشد." }
+  }
+
+  if (task.status === "completed") {
+    return {
+      success: true,
+      message: "عملیات انجام شد و وظیفه از قبل تکمیل شده بود.",
+      taskId,
+    }
+  }
+
+  if (task.status === "cancelled") {
+    return {
+      success: false,
+      message: "وظیفه لغو شده است و قابل تکمیل نیست.",
+    }
+  }
+
+  return updateTaskStatusRepository(taskId, "completed", user.id, input.note, {
+    expectedAssignedUserId: task.assignedUserId,
+    expectedAssignedRoleId: task.assignedRoleId,
+    source: "manual",
+    metadata: {
+      rule: input.rule,
+      entityType: input.entityType,
+      entityId: input.entityId,
+      operation: input.operation,
+      reason: input.note,
+    },
+  })
+}
+
+/* ==========================================================================
+   NOTES / COUNTS / OPTIONS
+   ========================================================================== */
 
 export async function addTaskNote(
   user: SafeUser,
   taskId: number,
   note: string
 ): Promise<TaskActionState> {
-  if (!user.isSuperAdmin && !user.permissions.includes("tasks.manage")) {
+  if (!hasPermission(user, "tasks.manage")) {
     return {
       success: false,
       message: "برای ثبت یادداشت دسترسی مدیریت وظایف لازم است.",
     }
   }
 
-  const task = await getVisibleTaskRepository(taskId)
+  const task = await getTaskByIdRepository(taskId)
   if (!task) {
     return { success: false, message: "وظیفه پیدا نشد." }
   }
@@ -291,7 +827,8 @@ export async function getTaskCounts(user: SafeUser): Promise<TaskCounts> {
   const rows = await getTaskCountsRepository(
     user.id,
     roleIds(user),
-    canManageAllTasks(user)
+    canManageAllTasks(user),
+    canSeeUnassignedTasks(user)
   )
 
   const counts: TaskCounts = {
@@ -328,7 +865,8 @@ export async function getTaskTypeCounts(
   const rows = await getTaskTypeCountsRepository(
     user.id,
     roleIds(user),
-    canManageAllTasks(user)
+    canManageAllTasks(user),
+    canSeeUnassignedTasks(user)
   )
 
   return Object.fromEntries(
@@ -336,17 +874,26 @@ export async function getTaskTypeCounts(
   )
 }
 
-export async function getTaskAssignmentOptions(user: SafeUser) {
-  if (!canManageAllTasks(user)) {
-    return { staff: [], roles: [] }
+export async function getTaskAssignmentOptions(
+  user: SafeUser,
+  task: { type: string }
+) {
+  if (!canAssignTasks(user)) {
+    return { staff: [], roles: [], requiredPermissions: [] as string[] }
   }
 
+  const required = getTaskExecutionPermissions(task)
+
   const [staff, roles] = await Promise.all([
-    getAssignableStaffRepository(),
-    getAssignableRolesRepository(),
+    getAssignableStaffRepository(required),
+    getAssignableRolesRepository(required),
   ])
 
-  return { staff, roles }
+  return {
+    staff,
+    roles,
+    requiredPermissions: permissionNames(required),
+  }
 }
 
 export async function getMyOpenTasks(

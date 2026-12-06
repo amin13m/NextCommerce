@@ -11,6 +11,10 @@ import {
 } from "@/db/schema"
 
 import { applyStockChangeTx } from "@/app/feature/inventory/stock-ledger"
+import {
+  onInventoryAdjustedTx,
+  onVariantInventoryAdjustedTx,
+} from "@/app/feature/tasks/events"
 
 export type OrderTransaction = Parameters<
   Parameters<typeof db.transaction>[0]
@@ -61,8 +65,12 @@ export function restoreCancelledStock(
   for (const item of items) {
     if (item.variantId !== null) {
       const variant = tx
-        .select({ stock: productVariants.stock })
+        .select({
+          stock: productVariants.stock,
+          productName: products.name,
+        })
         .from(productVariants)
+        .innerJoin(products, eq(products.id, productVariants.productId))
         .where(eq(productVariants.id, item.variantId))
         .get()
 
@@ -93,12 +101,22 @@ export function restoreCancelledStock(
             createdAt: new Date(),
           })
           .run()
+
+        onVariantInventoryAdjustedTx(tx, {
+          productId: item.productId,
+          variantId: item.variantId,
+          productName: variant.productName,
+          before,
+          after,
+          mode: "increment",
+          suppressReceiveTask: true,
+        })
         continue
       }
     }
 
     const product = tx
-      .select({ stock: products.stock })
+      .select({ stock: products.stock, name: products.name })
       .from(products)
       .where(eq(products.id, item.productId))
       .get()
@@ -131,5 +149,14 @@ export function restoreCancelledStock(
         createdAt: new Date(),
       })
       .run()
+
+    onInventoryAdjustedTx(tx, {
+      productId: item.productId,
+      productName: product.name,
+      before,
+      after,
+      mode: "increment",
+      suppressReceiveTask: true,
+    })
   }
 }

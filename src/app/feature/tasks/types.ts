@@ -75,14 +75,15 @@ export const TASK_PRIORITY_META: Record<
 }
 
 /**
- * Explicit workflow. Terminal states cannot be reopened; a follow-up should be
- * a new task so the original completion remains auditable.
+ * Explicit workflow. Completed work may be reopened by a user with the
+ * dedicated reopen permission; the original completion remains in history.
+ * Cancelled work stays terminal.
  */
 export const TASK_TRANSITIONS: Record<TaskStatus, TaskStatus[]> = {
   pending: ["in_progress", "waiting", "completed", "cancelled"],
   in_progress: ["pending", "waiting", "completed", "cancelled"],
   waiting: ["pending", "in_progress", "completed", "cancelled"],
-  completed: [],
+  completed: ["in_progress"],
   cancelled: [],
 }
 
@@ -99,10 +100,13 @@ export type TaskType =
   | "courier_delivery"
   | "inventory_low_stock"
   | "inventory_receive"
+  | "inventory_receipt"
   | "payment_failure"
   | "refund_review"
   | "cod_collection"
   | "support_case"
+  | "delivery_failure"
+  | "delivery_exception"
   | "custom"
 
 export const TASK_TYPE_LABELS: Record<string, string> = {
@@ -112,15 +116,18 @@ export const TASK_TYPE_LABELS: Record<string, string> = {
   courier_delivery: "پیگیری تحویل",
   inventory_low_stock: "کمبود موجودی",
   inventory_receive: "رسید کالا",
+  inventory_receipt: "ثبت و تأیید رسید کالا",
   payment_failure: "پیگیری خطای پرداخت",
   refund_review: "بررسی بازگشت وجه",
   cod_collection: "وصول وجه COD",
   support_case: "پرونده پشتیبانی",
+  delivery_failure: "پیگیری تحویل ناموفق",
+  delivery_exception: "بررسی استثنای تحویل",
   custom: "وظیفه سفارشی",
 }
 
 export function taskTypeLabel(type: string): string {
-  return TASK_TYPE_LABELS[type] ?? type
+  return TASK_TYPE_LABELS[type] ?? "سایر وظایف"
 }
 
 export interface TaskListItem {
@@ -142,7 +149,13 @@ export interface TaskListItem {
   createdAt: Date
   updatedAt: Date
   completedAt: Date | null
+  completedByName: string | null
   cancelledAt: Date | null
+  cancelledByName: string | null
+  /** Latest completion/cancellation note, when available. */
+  completionReason: string | null
+  /** manual | automatic, resolved from task history metadata. */
+  completionSource: "manual" | "automatic" | null
 }
 
 export interface TaskHistoryItem {
@@ -156,19 +169,20 @@ export interface TaskHistoryItem {
   toRoleName: string | null
   actorName: string | null
   note: string | null
+  metadata: Record<string, unknown> | null
   createdAt: Date
 }
 
 export interface TaskDetail extends TaskListItem {
   createdByName: string | null
-  completedByName: string | null
-  cancelledByName: string | null
   history: TaskHistoryItem[]
 }
 
 export interface TaskListQuery {
   status?: TaskStatus | "all" | "open"
   type?: string
+  /** Multi-type filter used by dashboard groups. Takes precedence over `type`. */
+  types?: string[]
   priority?: TaskPriority | "all"
   search?: string
   page?: number

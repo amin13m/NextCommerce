@@ -37,12 +37,16 @@ import {
   insertInventoryMovementTx,
 } from "@/app/feature/inventory/stock-ledger"
 import {
+  ensureCourierAssignmentTaskTx,
+  ensureOrderFulfillmentTaskTx,
+  ensureOrderFulfillmentTasksTx,
   onFulfillmentAssignedTx,
   onFulfillmentExceptionTx,
   onFulfillmentFailedTx,
   onOrderDeliveredTx,
   onOrderShippedTx,
 } from "@/app/feature/tasks/events"
+import { notifyOrderCustomerTx } from "@/app/feature/notifications/order-events"
 
 import {
   canCourierTransition,
@@ -160,6 +164,15 @@ export function ensureFulfillmentForOrderTx(
     })
     .run()
 
+  /*
+   * Creating the operational record is the moment the warehouse queue starts.
+   * Keep the task queue in sync so a fulfillment record can never exist without
+   * its preparation task (the task dedupe key makes this idempotent).
+   */
+  if (status === "pending_review") {
+    ensureOrderFulfillmentTasksTx(tx, { orderId })
+  }
+
   return { id: inserted.id, status }
 }
 
@@ -185,7 +198,11 @@ export function syncFulfillmentForOrderStatusTx(
   actorId: number | null
 ) {
   const current = tx
-    .select({ id: fulfillments.id, status: fulfillments.status })
+    .select({
+      id: fulfillments.id,
+      status: fulfillments.status,
+      courierId: fulfillments.courierId,
+    })
     .from(fulfillments)
     .where(eq(fulfillments.orderId, orderId))
     .get()
@@ -198,6 +215,36 @@ export function syncFulfillmentForOrderStatusTx(
   }
 
   const from = toStatus(current.status)
+
+  /*
+   * Advancing an existing record into the operational phase must also repair a
+   * missing task row (legacy records created before task synchronisation). The
+   * event helpers deduplicate on the stable order key, so this is a no-op when
+   * the task already exists and never reopens a closed one.
+   */
+  if (orderStatus === "paid" || orderStatus === "processing") {
+    const taskableStatuses: FulfillmentStatus[] = [
+      "pending_review",
+      "assigned",
+      "picking",
+      "picked",
+      "packing",
+      "packed",
+      "ready_for_dispatch",
+      "courier_assigned",
+    ]
+
+    if (taskableStatuses.includes(from)) {
+      ensureOrderFulfillmentTaskTx(tx, { orderId })
+
+      if (
+        from !== "courier_assigned" &&
+        !current.courierId
+      ) {
+        ensureCourierAssignmentTaskTx(tx, { orderId })
+      }
+    }
+  }
 
   const target: FulfillmentStatus | null =
     orderStatus === "shipped" &&
@@ -997,6 +1044,34 @@ export function assignFulfillmentRepository(
       actorId,
     })
 
+    if (assigningCourier) {
+      notifyOrderCustomerTx(tx, {
+        orderId: current.orderId,
+        type: "order.courier_assigned",
+        title: "پیک سفارش شما تعیین شد",
+        body: `برای سفارش #ORD-${current.orderId} پیک تعیین شد و به‌زودی ارسال آغاز می‌شود.`,
+        priority: "normal",
+        dedupeKey: `customer:fulfillment:${input.fulfillmentId}:courier_assigned:${nextStatus}`,
+      })
+    }
+
+    const nextTrackingCode =
+      input.trackingCode?.trim() || current.trackingCode
+
+    if (
+      input.trackingCode?.trim() &&
+      input.trackingCode.trim() !== current.trackingCode
+    ) {
+      notifyOrderCustomerTx(tx, {
+        orderId: current.orderId,
+        type: "order.tracking_available",
+        title: "کد رهگیری سفارش ثبت شد",
+        body: `کد رهگیری سفارش #ORD-${current.orderId}: ${nextTrackingCode}`,
+        priority: "high",
+        dedupeKey: `customer:fulfillment:${input.fulfillmentId}:tracking:${nextTrackingCode}`,
+      })
+    }
+
     return {
       success: true as const,
       message: assigningCourier
@@ -1026,6 +1101,7 @@ export function advanceFulfillmentRepository(
         failureReason: fulfillments.failureReason,
         proofOfDelivery: fulfillments.proofOfDelivery,
         trackingCode: fulfillments.trackingCode,
+        version: fulfillments.version,
         orderStatus: orders.status,
         paymentMethod: orders.paymentMethod,
       })
@@ -1252,6 +1328,79 @@ export function advanceFulfillmentRepository(
         orderId: current.orderId,
         reason: input.failureReason?.trim() || input.exceptionNote?.trim() || "",
         actorId,
+      })
+    }
+
+    const updatedTrackingCode = input.trackingCode?.trim()
+
+    if (updatedTrackingCode && updatedTrackingCode !== current.trackingCode) {
+      notifyOrderCustomerTx(tx, {
+        orderId: current.orderId,
+        type: "order.tracking_available",
+        title: "کد رهگیری سفارش ثبت شد",
+        body: `کد رهگیری سفارش #ORD-${current.orderId}: ${updatedTrackingCode}`,
+        priority: "high",
+        dedupeKey: `customer:fulfillment:${input.fulfillmentId}:tracking:${updatedTrackingCode}`,
+      })
+    }
+
+    const effectiveTrackingCode = updatedTrackingCode || current.trackingCode
+    const trackingSuffix = effectiveTrackingCode
+      ? ` کد رهگیری: ${effectiveTrackingCode}`
+      : ""
+
+    const customerEvent:
+      | { type: string; title: string; body: string; priority?: "normal" | "high" }
+      | null =
+      to === "courier_assigned"
+        ? {
+            type: "order.courier_assigned",
+            title: "پیک سفارش شما تعیین شد",
+            body: `سفارش #ORD-${current.orderId} به پیک تحویل داده می‌شود.`,
+            priority: "normal",
+          }
+        : to === "picked_up"
+          ? {
+              type: "order.picked_up",
+              title: "مرسوله شما تحویل پیک شد",
+              body: `مرسوله سفارش #ORD-${current.orderId} توسط پیک دریافت شد.${trackingSuffix}`,
+              priority: "normal",
+            }
+          : to === "out_for_delivery"
+            ? {
+                type: "order.out_for_delivery",
+                title: "مرسوله شما در مسیر تحویل است",
+                body: `مرسوله سفارش #ORD-${current.orderId} در مسیر تحویل قرار گرفت.${trackingSuffix}`,
+                priority: "normal",
+              }
+            : to === "delivered"
+              ? {
+                  type: "order.delivered",
+                  title: "سفارش شما تحویل شد",
+                  body: `سفارش #ORD-${current.orderId} با موفقیت تحویل داده شد. لطفاً دریافت آن را تأیید کنید.`,
+                  priority: "high",
+                }
+              : to === "failed_delivery"
+                ? {
+                    type: "order.delivery_failed",
+                    title: "تحویل سفارش ناموفق بود",
+                    body: `تلاش برای تحویل سفارش #ORD-${current.orderId} ناموفق بود. پشتیبانی برای هماهنگی مجدد با شما تماس می‌گیرد.`,
+                    priority: "high",
+                  }
+                : to === "exception"
+                  ? {
+                      type: "order.shipping_exception",
+                      title: "اختلال در روند ارسال سفارش",
+                      body: `در روند ارسال سفارش #ORD-${current.orderId} اختلالی ثبت شد. پشتیبانی در حال بررسی است.`,
+                      priority: "high",
+                    }
+                  : null
+
+    if (customerEvent) {
+      notifyOrderCustomerTx(tx, {
+        orderId: current.orderId,
+        ...customerEvent,
+        dedupeKey: `customer:fulfillment:${input.fulfillmentId}:${to}:${current.version}`,
       })
     }
 

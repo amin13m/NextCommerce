@@ -407,7 +407,7 @@ const TASK_GROUP_DEFS: Array<{
     key: "order_review",
     title: "بررسی سفارش‌های جدید",
     description: "سفارش‌هایی که پیش از ورود به انبار نیاز به تأیید دارند.",
-    href: "/admin/tasks?status=open&type=order_review",
+    href: "/admin/tasks?status=open&types=order_review",
     types: ["order_review"],
     permissions: ["orders.view", "orders.approve", "orders.process"],
   },
@@ -415,8 +415,8 @@ const TASK_GROUP_DEFS: Array<{
     key: "fulfillment",
     title: "آماده‌سازی و تخصیص پیک",
     description: "جمع‌آوری، بسته‌بندی و تعیین پیک برای سفارش‌های تأییدشده.",
-    href: "/admin/tasks?status=open&type=order_fulfillment",
-    types: ["order_fulfillment", "courier_assignment"],
+    href: "/admin/tasks?status=open&types=order_fulfillment,courier_assignment,delivery_exception",
+    types: ["order_fulfillment", "courier_assignment", "delivery_exception"],
     permissions: [
       "orders.view",
       "orders.process",
@@ -428,7 +428,7 @@ const TASK_GROUP_DEFS: Array<{
     key: "courier",
     title: "تحویل و پیگیری ارسال",
     description: "تحویل‌های در جریان و موارد دارای تأخیر.",
-    href: "/admin/tasks?status=open&type=courier_delivery",
+    href: "/admin/tasks?status=open&types=courier_delivery",
     types: ["courier_delivery"],
     permissions: ["shipping.view", "shipping.update_status", "shipping.assign"],
   },
@@ -436,7 +436,7 @@ const TASK_GROUP_DEFS: Array<{
     key: "inventory",
     title: "موجودی و رسید انبار",
     description: "کمبود موجودی، رسید کالا و اصلاحات انبار.",
-    href: "/admin/tasks?status=open&type=inventory_low_stock",
+    href: "/admin/tasks?status=open&types=inventory_low_stock,inventory_receive",
     types: ["inventory_low_stock", "inventory_receive"],
     permissions: ["inventory.view", "inventory.adjust", "inventory.receive"],
   },
@@ -444,7 +444,7 @@ const TASK_GROUP_DEFS: Array<{
     key: "finance",
     title: "مالی و پرداخت",
     description: "خطای پرداخت، بازگشت وجه و وصول COD.",
-    href: "/admin/tasks?status=open&type=payment_failure",
+    href: "/admin/tasks?status=open&types=payment_failure,refund_review,cod_collection",
     types: ["payment_failure", "refund_review", "cod_collection"],
     permissions: ["payments.view", "payments.collect", "payments.refund"],
   },
@@ -452,8 +452,8 @@ const TASK_GROUP_DEFS: Array<{
     key: "support",
     title: "پرونده‌های پشتیبانی",
     description: "درخواست‌های مشتری و پیگیری‌های باز.",
-    href: "/admin/tasks?status=open&type=support_case",
-    types: ["support_case"],
+    href: "/admin/tasks?status=open&types=support_case,delivery_failure",
+    types: ["support_case", "delivery_failure"],
     permissions: ["customers.view", "messages.view", "messages.manage"],
   },
 ]
@@ -481,17 +481,17 @@ export async function getOperationsDashboard(
 
   const inventorySettings = await getInventorySettings()
 
-  const [taskResult, taskTypeCounts, myTasks] = canTasks
+  const [taskTypeCounts, myTasks] = canTasks
     ? await Promise.all([
-        getTasks(user, { status: "open", pageSize: 100 }),
         getTaskTypeCounts(user),
         getMyOpenTasks(user, 6),
       ])
-    : [
-        { items: [] as TaskListItem[], total: 0 },
-        {} as Record<string, number>,
-        [] as TaskListItem[],
-      ]
+    : [{} as Record<string, number>, [] as TaskListItem[]]
+
+  const openTaskTotal = Object.values(taskTypeCounts).reduce(
+    (sum, count) => sum + Number(count ?? 0),
+    0
+  )
 
   const [
     orderTotals,
@@ -612,9 +612,9 @@ export async function getOperationsDashboard(
     metrics.push({
       key: "open-tasks",
       title: "وظایف باز",
-      value: formatNumber(taskResult.total),
+      value: formatNumber(openTaskTotal),
       unit: "وظیفه",
-      href: "/admin/tasks",
+      href: "/admin/tasks?status=open",
       tone: "info",
     })
   }
@@ -622,12 +622,24 @@ export async function getOperationsDashboard(
   /* ----------------------------- task groups ----------------------------- */
 
   const taskGroups: DashboardTaskGroup[] = []
+  const visibleGroupDefs = TASK_GROUP_DEFS.filter((def) =>
+    hasAnyPermission(user, def.permissions)
+  )
 
-  for (const def of TASK_GROUP_DEFS) {
-    if (!hasAnyPermission(user, def.permissions)) continue
+  const groupItems = canTasks
+    ? await Promise.all(
+        visibleGroupDefs.map((def) =>
+          getTasks(user, {
+            status: "open",
+            types: def.types,
+            pageSize: 4,
+          })
+        )
+      )
+    : visibleGroupDefs.map(() => ({ items: [] as TaskListItem[] }))
 
-    const items = taskResult.items
-      .filter((task) => def.types.includes(task.type))
+  visibleGroupDefs.forEach((def, index) => {
+    const items = (groupItems[index]?.items ?? [])
       .slice(0, 4)
       .map(toTaskItem)
 
@@ -644,7 +656,7 @@ export async function getOperationsDashboard(
       total: total > 0 ? total : items.length,
       items,
     })
-  }
+  })
 
   /* ------------------------------- queues -------------------------------- */
 

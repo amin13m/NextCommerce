@@ -9,7 +9,10 @@ import {
 } from "@/db/schema"
 
 import { applyStockChangeTx } from "@/app/feature/inventory/stock-ledger"
-import { onVariantInventoryAdjustedTx } from "@/app/feature/tasks/events"
+import {
+  onVariantDeactivatedTx,
+  onVariantInventoryAdjustedTx,
+} from "@/app/feature/tasks/events"
 
 type VariantInput = {
   sku: string
@@ -206,6 +209,14 @@ export function updateVariantRepository(
       )
       .run()
 
+    if (current.isActive && input.isActive === false) {
+      onVariantDeactivatedTx(tx, {
+        productId,
+        variantId,
+        actorId,
+      })
+    }
+
     tx.insert(adminLogs)
       .values({
         adminId: actorId,
@@ -247,6 +258,14 @@ export function setVariantActiveRepository(
       .run()
 
     if (updated.changes !== 1) throw new Error("VARIANT_NOT_FOUND")
+
+    if (!isActive) {
+      onVariantDeactivatedTx(tx, {
+        productId,
+        variantId,
+        actorId,
+      })
+    }
 
     tx.insert(adminLogs)
       .values({

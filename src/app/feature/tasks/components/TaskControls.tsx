@@ -8,6 +8,9 @@ import { Button, FormField, Select, Textarea } from "@/components/ui"
 import {
   addTaskNoteAction,
   assignTaskAction,
+  releaseTaskAction,
+  reopenTaskAction,
+  startTaskAction,
   updateTaskStatusAction,
 } from "../actions/update"
 import {
@@ -38,9 +41,11 @@ function Feedback({ state }: { state: TaskActionState }) {
 export function TaskStatusForm({
   taskId,
   allowedStatuses,
+  requireNoteForCompletion = false,
 }: {
   taskId: number
   allowedStatuses: TaskStatus[]
+  requireNoteForCompletion?: boolean
 }) {
   const router = useRouter()
   const [state, action, isPending] = useActionState(
@@ -76,13 +81,26 @@ export function TaskStatusForm({
         </Select>
       </FormField>
 
-      <FormField label="یادداشت" htmlFor="task-status-note">
+      <FormField
+        label="یادداشت / دلیل"
+        htmlFor="task-status-note"
+        description={
+          requireNoteForCompletion
+            ? "برای تکمیل یا بستن این نوع وظیفه، ثبت دلیل الزامی است."
+            : "توضیح کوتاه درباره تغییر وضعیت (اختیاری)"
+        }
+      >
         <Textarea
           id="task-status-note"
           name="note"
           rows={3}
           maxLength={2000}
-          placeholder="توضیح کوتاه درباره تغییر وضعیت (اختیاری)"
+          required={requireNoteForCompletion}
+          placeholder={
+            requireNoteForCompletion
+              ? "دلیل تکمیل یا نتیجه بررسی را بنویسید."
+              : "توضیح کوتاه درباره تغییر وضعیت (اختیاری)"
+          }
         />
       </FormField>
 
@@ -93,14 +111,103 @@ export function TaskStatusForm({
   )
 }
 
+export function TaskStartForm({
+  taskId,
+  label = "شروع و بر عهده گرفتن",
+}: {
+  taskId: number
+  label?: string
+}) {
+  const router = useRouter()
+  const [state, action, isPending] = useActionState(startTaskAction, initial)
+
+  useEffect(() => {
+    if (state.success) router.refresh()
+  }, [state, router])
+
+  return (
+    <form action={action} className="space-y-3">
+      <input type="hidden" name="taskId" value={taskId} />
+      <Feedback state={state} />
+      <Button type="submit" disabled={isPending} loading={isPending}>
+        {label}
+      </Button>
+    </form>
+  )
+}
+
+export function TaskReleaseForm({ taskId }: { taskId: number }) {
+  const router = useRouter()
+  const [state, action, isPending] = useActionState(releaseTaskAction, initial)
+
+  useEffect(() => {
+    if (state.success) router.refresh()
+  }, [state, router])
+
+  return (
+    <form action={action} className="space-y-3">
+      <input type="hidden" name="taskId" value={taskId} />
+      <Feedback state={state} />
+      <FormField label="دلیل لغو مسئولیت (اختیاری)" htmlFor="release-note">
+        <Textarea
+          id="release-note"
+          name="note"
+          rows={2}
+          maxLength={2000}
+          placeholder="مثلاً: نیاز به بازتخصیص به همکار شیفت بعد"
+        />
+      </FormField>
+      <Button type="submit" variant="outline" disabled={isPending} loading={isPending}>
+        لغو مسئولیت من
+      </Button>
+    </form>
+  )
+}
+
+export function TaskReopenForm({ taskId }: { taskId: number }) {
+  const router = useRouter()
+  const [state, action, isPending] = useActionState(reopenTaskAction, initial)
+
+  useEffect(() => {
+    if (state.success) router.refresh()
+  }, [state, router])
+
+  return (
+    <form action={action} className="space-y-3">
+      <input type="hidden" name="taskId" value={taskId} />
+      <Feedback state={state} />
+      <FormField
+        label="دلیل بازگشایی"
+        htmlFor="reopen-note"
+        description="بازگشایی وظیفه تکمیل‌شده فقط با ثبت دلیل انجام می‌شود و اطلاعات تکمیل قبلی در تاریخچه حفظ می‌شود."
+      >
+        <Textarea
+          id="reopen-note"
+          name="note"
+          rows={3}
+          maxLength={2000}
+          required
+          placeholder="دلیل نیاز به ادامه کار چیست؟"
+        />
+      </FormField>
+      <Button type="submit" variant="outline" disabled={isPending} loading={isPending}>
+        بازگشایی وظیفه
+      </Button>
+    </form>
+  )
+}
+
 export function TaskAssignForm({
   taskId,
   staff,
   roles,
+  requiredPermissions = [],
 }: {
   taskId: number
   staff: Array<{ id: number; name: string; email: string }>
   roles: Array<{ id: number; key: string; name: string }>
+  /** Execution permissions the assignee must hold for this task type. */
+  requiredPermissions?: string[]
 }) {
   const router = useRouter()
   const [state, action, isPending] = useActionState(
@@ -154,9 +261,21 @@ export function TaskAssignForm({
           name="note"
           rows={2}
           maxLength={2000}
-          placeholder="دلیل یا توضیح تخصیص (اختیاری)"
+          placeholder="دلیل یا توضیح تخصیص (برای تغییر وظیفه تحت مسئولیت مدیر الزامی است)"
         />
       </FormField>
+
+      <p className="text-[11px] leading-5 text-muted-foreground">
+        خالی گذاشتن هر دو گزینه، مسئول وظیفه را برمی‌دارد و نیازمند دسترسی
+        «برداشتن مسئول» است.
+      </p>
+
+      {requiredPermissions.length > 0 && (
+        <p className="rounded-xl border border-border bg-muted/50 p-3 text-[11px] leading-6 text-muted-foreground">
+          فهرست بالا فقط شامل کارکنان و نقش‌هایی است که دسترسی اجرای این نوع
+          وظیفه را دارند: {requiredPermissions.join("، ")}
+        </p>
+      )}
 
       <Button type="submit" disabled={isPending} loading={isPending}>
         ثبت تخصیص

@@ -5,6 +5,7 @@ import { and, eq } from "drizzle-orm"
 import { getPaymentProvider } from "@/app/feature/payment/providers"
 import { getOrderSettings } from "@/app/feature/settings/service"
 import { syncFulfillmentForOrderStatusTx } from "@/app/feature/fulfillment/repository"
+import { notifyOrderCustomerTx } from "@/app/feature/notifications/order-events"
 import {
   onOrderConfirmedTx,
   onOrderDeliveredTx,
@@ -306,16 +307,43 @@ export async function updateOrderStatusService(
         actorId: adminId,
         eventType: "order.processing",
       })
+
+      notifyOrderCustomerTx(tx, {
+        orderId: input.orderId,
+        type: "order.processing",
+        title: "سفارش شما در حال آماده‌سازی است",
+        body: `سفارش #ORD-${input.orderId} تأیید شد و برای آماده‌سازی در جریان است.`,
+        priority: "normal",
+        dedupeKey: `customer:order:${input.orderId}:processing`,
+      })
     } else if (input.status === "shipped") {
       onOrderShippedTx(tx, {
         orderId: input.orderId,
         actorId: adminId,
         paymentMethod,
       })
+
+      notifyOrderCustomerTx(tx, {
+        orderId: input.orderId,
+        type: "order.shipped",
+        title: "سفارش شما ارسال شد",
+        body: `سفارش #ORD-${input.orderId} تحویل پیک شد و در مسیر ارسال است.`,
+        priority: "high",
+        dedupeKey: `customer:order:${input.orderId}:shipped`,
+      })
     } else if (input.status === "delivered") {
       onOrderDeliveredTx(tx, {
         orderId: input.orderId,
         actorId: adminId,
+      })
+
+      notifyOrderCustomerTx(tx, {
+        orderId: input.orderId,
+        type: "order.delivered",
+        title: "سفارش شما تحویل شد",
+        body: `سفارش #ORD-${input.orderId} تحویل داده شد. لطفاً دریافت آن را تأیید کنید.`,
+        priority: "high",
+        dedupeKey: `customer:order:${input.orderId}:delivered`,
       })
     }
 

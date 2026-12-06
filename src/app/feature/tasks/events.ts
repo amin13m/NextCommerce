@@ -12,9 +12,12 @@ import {
 
 import { insertNotificationTx } from "@/app/feature/notifications/repository"
 
+import { TASK_AUTO_ASSIGNMENT_ROLE_KEYS } from "./policy"
 import {
   closeOpenTasksForEntityTx,
+  closeTasksByDedupeKeyTx,
   insertTaskTx,
+  syncTaskAssignmentByDedupeKeyTx,
 } from "./repository"
 import {
   OPEN_TASK_STATUSES,
@@ -41,7 +44,13 @@ function completeTaskByDedupeKeyTx(
   tx: DbTx,
   dedupeKey: string,
   actorId: number | null,
-  note: string
+  note: string,
+  metadata: {
+    rule: string
+    entityType?: string | null
+    entityId?: number | null
+    [key: string]: unknown
+  } = { rule: "business.operation_succeeded" }
 ) {
   const open = tx
     .select({ id: tasks.id, status: tasks.status })
@@ -77,6 +86,74 @@ function completeTaskByDedupeKeyTx(
         toStatus: "completed",
         actorId,
         note,
+        metadata: JSON.stringify({
+          source: "automatic",
+          reason: note,
+          ...metadata,
+        }),
+        createdAt: now,
+      })
+      .run()
+  }
+
+  return open.length
+}
+
+/**
+ * Completes any open "receive stock" follow-up for a product or variant once a
+ * real inventory receipt has been confirmed. The task is evidence for an
+ * operation, not an operation itself, so the confirmation event owns closure.
+ */
+function completeReceiveTasksForEntityTx(
+  tx: DbTx,
+  entityType: "product" | "product_variant",
+  entityId: number,
+  actorId: number | null,
+  note: string
+) {
+  const open = tx
+    .select({ id: tasks.id, status: tasks.status })
+    .from(tasks)
+    .where(
+      and(
+        eq(tasks.type, "inventory_receive"),
+        eq(tasks.relatedType, entityType),
+        eq(tasks.relatedId, entityId),
+        inArray(tasks.status, OPEN_TASK_STATUSES)
+      )
+    )
+    .all()
+
+  if (open.length === 0) return 0
+
+  const now = new Date()
+
+  for (const task of open) {
+    tx.update(tasks)
+      .set({
+        status: "completed",
+        completedAt: now,
+        completedBy: actorId,
+        updatedAt: now,
+      })
+      .where(and(eq(tasks.id, task.id), eq(tasks.status, task.status)))
+      .run()
+
+    tx.insert(taskHistory)
+      .values({
+        taskId: task.id,
+        eventType: "completed",
+        fromStatus: task.status,
+        toStatus: "completed",
+        actorId,
+        note,
+        metadata: JSON.stringify({
+          source: "automatic",
+          rule: "inventory.receipt.confirmed",
+          reason: note,
+          entityType,
+          entityId,
+        }),
         createdAt: now,
       })
       .run()
@@ -223,7 +300,7 @@ function generateLowStockTasksTx(
   for (const product of rows) {
     const taskId = createTaskWithNotificationTx(
       tx,
-      "inventory_manager",
+      TASK_AUTO_ASSIGNMENT_ROLE_KEYS.inventory_low_stock,
       {
         type: "inventory_low_stock",
         title: `کمبود موجودی «${product.name}»`,
@@ -286,7 +363,7 @@ function generateLowStockTasksTx(
 
     const taskId = createTaskWithNotificationTx(
       tx,
-      "inventory_manager",
+      TASK_AUTO_ASSIGNMENT_ROLE_KEYS.inventory_low_stock,
       {
         type: "inventory_low_stock",
         title: `کمبود موجودی تنوع «${variant.productName}»`,
@@ -333,7 +410,7 @@ export function onOrderCreatedTx(
 ) {
   createTaskWithNotificationTx(
     tx,
-    "admin_manager",
+    TASK_AUTO_ASSIGNMENT_ROLE_KEYS.order_review,
     {
       type: "order_review",
       title: `بررسی سفارش #ORD-${input.orderId}`,
@@ -358,24 +435,13 @@ export function onOrderCreatedTx(
   generateLowStockTasksTx(tx, input.productIds)
 }
 
-export function onOrderConfirmedTx(
+export function ensureOrderFulfillmentTaskTx(
   tx: DbTx,
-  input: {
-    orderId: number
-    actorId: number | null
-    eventType?: "order.paid" | "order.processing"
-  }
-) {
-  completeTaskByDedupeKeyTx(
+  input: { orderId: number; eventType?: "order.paid" | "order.processing" }
+): number | null {
+  return createTaskWithNotificationTx(
     tx,
-    `order:${input.orderId}:review`,
-    input.actorId,
-    "سفارش تأیید شد و وظیفه بررسی بسته شد."
-  )
-
-  createTaskWithNotificationTx(
-    tx,
-    "fulfillment_staff",
+    TASK_AUTO_ASSIGNMENT_ROLE_KEYS.order_fulfillment,
     {
       type: "order_fulfillment",
       title: `آماده‌سازی سفارش #ORD-${input.orderId}`,
@@ -397,10 +463,15 @@ export function onOrderConfirmedTx(
       entityId: input.orderId,
     }
   )
+}
 
-  createTaskWithNotificationTx(
+export function ensureCourierAssignmentTaskTx(
+  tx: DbTx,
+  input: { orderId: number }
+): number | null {
+  return createTaskWithNotificationTx(
     tx,
-    "fulfillment_staff",
+    TASK_AUTO_ASSIGNMENT_ROLE_KEYS.courier_assignment,
     {
       type: "courier_assignment",
       title: `تخصیص پیک برای سفارش #ORD-${input.orderId}`,
@@ -424,6 +495,36 @@ export function onOrderConfirmedTx(
   )
 }
 
+export function ensureOrderFulfillmentTasksTx(
+  tx: DbTx,
+  input: { orderId: number; eventType?: "order.paid" | "order.processing" }
+) {
+  ensureOrderFulfillmentTaskTx(tx, input)
+  ensureCourierAssignmentTaskTx(tx, input)
+}
+
+export function onOrderConfirmedTx(
+  tx: DbTx,
+  input: {
+    orderId: number
+    actorId: number | null
+    eventType?: "order.paid" | "order.processing"
+  }
+) {
+  completeTaskByDedupeKeyTx(
+    tx,
+    `order:${input.orderId}:review`,
+    input.actorId,
+    "سفارش تأیید شد و وظیفه بررسی بسته شد.",
+    { rule: "order.confirmed", entityType: "order", entityId: input.orderId }
+  )
+
+  ensureOrderFulfillmentTasksTx(tx, {
+    orderId: input.orderId,
+    eventType: input.eventType,
+  })
+}
+
 export function onOrderShippedTx(
   tx: DbTx,
   input: {
@@ -436,18 +537,26 @@ export function onOrderShippedTx(
     tx,
     `order:${input.orderId}:fulfillment`,
     input.actorId,
-    "سفارش ارسال شد و وظیفه آماده‌سازی بسته شد."
+    "سفارش ارسال شد و وظیفه آماده‌سازی بسته شد.",
+    { rule: "order.shipped", entityType: "order", entityId: input.orderId }
   )
+
+  /*
+   * A shipment can be recorded directly by an administrator without going
+   * through the courier-assignment screen. In that case the assignment task is
+   * obsolete and must not stay open forever.
+   */
   completeTaskByDedupeKeyTx(
     tx,
     `order:${input.orderId}:courier_assignment`,
     input.actorId,
-    "پیک سفارش تعیین و ارسال شد."
+    "سفارش ارسال شد و وظیفه تخصیص پیک بسته شد.",
+    { rule: "order.shipped", entityType: "order", entityId: input.orderId }
   )
 
   createTaskWithNotificationTx(
     tx,
-    "courier",
+    TASK_AUTO_ASSIGNMENT_ROLE_KEYS.courier_delivery,
     {
       type: "courier_delivery",
       title: `تحویل سفارش #ORD-${input.orderId}`,
@@ -473,7 +582,7 @@ export function onOrderShippedTx(
   if (input.paymentMethod === "cod") {
     createTaskWithNotificationTx(
       tx,
-      "finance_manager",
+      TASK_AUTO_ASSIGNMENT_ROLE_KEYS.cod_collection,
       {
         type: "cod_collection",
         title: `وصول وجه COD سفارش #ORD-${input.orderId}`,
@@ -504,9 +613,38 @@ export function onOrderDeliveredTx(
 ) {
   completeTaskByDedupeKeyTx(
     tx,
+    `order:${input.orderId}:fulfillment`,
+    input.actorId,
+    "تحویل سفارش ثبت شد و وظیفه آماده‌سازی بسته شد.",
+    { rule: "order.delivered", entityType: "order", entityId: input.orderId }
+  )
+  completeTaskByDedupeKeyTx(
+    tx,
+    `order:${input.orderId}:courier_assignment`,
+    input.actorId,
+    "تحویل سفارش ثبت شد و وظیفه تخصیص پیک بسته شد.",
+    { rule: "order.delivered", entityType: "order", entityId: input.orderId }
+  )
+  completeTaskByDedupeKeyTx(
+    tx,
     `order:${input.orderId}:delivery`,
     input.actorId,
-    "تحویل سفارش ثبت شد."
+    "تحویل سفارش ثبت شد.",
+    { rule: "order.delivered", entityType: "order", entityId: input.orderId }
+  )
+  completeTaskByDedupeKeyTx(
+    tx,
+    `order:${input.orderId}:delivery_failure`,
+    input.actorId,
+    "تحویل موفق بعدی ثبت شد و وظیفه پیگیری تحویل ناموفق بسته شد.",
+    { rule: "order.delivered", entityType: "order", entityId: input.orderId }
+  )
+  completeTaskByDedupeKeyTx(
+    tx,
+    `order:${input.orderId}:exception`,
+    input.actorId,
+    "تحویل سفارش انجام شد و استثنای مرتبط بسته شد.",
+    { rule: "order.delivered", entityType: "order", entityId: input.orderId }
   )
 }
 
@@ -539,47 +677,53 @@ export function onOrderCancelledTx(
     dedupeKey: `notif:order:${input.orderId}:cancelled`,
   })
 
-  if (!input.customerInitiated) return
+  if (input.customerInitiated) {
+    /*
+     * There is no ticket/message table in this phase, so a customer
+     * cancellation request is the canonical customer-support event. The
+     * support case keeps the customer-facing follow-up separate from the
+     * finance refund task.
+     */
+    createTaskWithNotificationTx(
+      tx,
+      TASK_AUTO_ASSIGNMENT_ROLE_KEYS.support_case,
+      {
+        type: "support_case",
+        title: `پیگیری درخواست لغو سفارش #ORD-${input.orderId}`,
+        description:
+          "مشتری درخواست لغو سفارش را ثبت کرده است. نتیجه را به مشتری اطلاع دهید.",
+        priority: "normal",
+        relatedType: "order",
+        relatedId: input.orderId,
+        dueDate: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        dedupeKey: `order:${input.orderId}:support_cancel`,
+      },
+      {
+        type: "order.cancelled",
+        title: "درخواست لغو مشتری",
+        body: `درخواست لغو سفارش #ORD-${input.orderId} نیازمند پیگیری پشتیبانی است.`,
+        priority: "normal",
+        href: `/admin/orders/${input.orderId}`,
+        entityType: "order",
+        entityId: input.orderId,
+      }
+    )
+  }
 
   /*
-   * There is no ticket/message table in this phase, so a customer cancellation
-   * request is the canonical customer-support event. The support case keeps the
-   * customer-facing follow-up separate from the finance refund task.
+   * Any canceled paid order (customer or admin initiated) needs a finance
+   * refund review. The task is order-level and resolves when the gateway
+   * refund succeeds; a separate payment-level review is created by onRefundTx.
    */
-  createTaskWithNotificationTx(
-    tx,
-    "customer_support",
-    {
-      type: "support_case",
-      title: `پیگیری درخواست لغو سفارش #ORD-${input.orderId}`,
-      description:
-        "مشتری درخواست لغو سفارش را ثبت کرده است. نتیجه را به مشتری اطلاع دهید.",
-      priority: "normal",
-      relatedType: "order",
-      relatedId: input.orderId,
-      dueDate: new Date(Date.now() + 24 * 60 * 60 * 1000),
-      dedupeKey: `order:${input.orderId}:support_cancel`,
-    },
-    {
-      type: "order.cancelled",
-      title: "درخواست لغو مشتری",
-      body: `درخواست لغو سفارش #ORD-${input.orderId} نیازمند پیگیری پشتیبانی است.`,
-      priority: "normal",
-      href: `/admin/orders/${input.orderId}`,
-      entityType: "order",
-      entityId: input.orderId,
-    }
-  )
-
   if (input.wasPaid) {
     createTaskWithNotificationTx(
       tx,
-      "finance_manager",
+      TASK_AUTO_ASSIGNMENT_ROLE_KEYS.refund_review,
       {
         type: "refund_review",
         title: `بررسی بازگشت وجه سفارش #ORD-${input.orderId}`,
         description:
-          "سفارش پرداخت‌شده توسط مشتری لغو شد. وضعیت بازگشت وجه را تأیید کنید.",
+          "سفارش پرداخت‌شده لغو شد. وضعیت بازگشت وجه را تأیید کنید.",
         priority: "high",
         relatedType: "order",
         relatedId: input.orderId,
@@ -614,7 +758,7 @@ export function onPaymentFailedTx(
 ) {
   createTaskWithNotificationTx(
     tx,
-    "finance_manager",
+    TASK_AUTO_ASSIGNMENT_ROLE_KEYS.payment_failure,
     {
       type: "payment_failure",
       title: `پیگیری خطای پرداخت سفارش #ORD-${input.orderId}`,
@@ -646,9 +790,21 @@ export function onRefundTx(
     message: string
   }
 ) {
+  completeTaskByDedupeKeyTx(
+    tx,
+    `order:${input.orderId}:refund_review`,
+    null,
+    "بازگشت وجه سفارش با موفقیت انجام شد و وظیفه بررسی بازگشت وجه سفارش بسته شد.",
+    {
+      rule: "payment.refunded",
+      entityType: "order",
+      entityId: input.orderId,
+    }
+  )
+
   createTaskWithNotificationTx(
     tx,
-    "finance_manager",
+    TASK_AUTO_ASSIGNMENT_ROLE_KEYS.refund_review,
     {
       type: "refund_review",
       title: `تأیید بازگشت وجه پرداخت #${input.paymentId}`,
@@ -679,7 +835,12 @@ export function onCodCollectedTx(
     tx,
     `order:${input.orderId}:cod_collection`,
     null,
-    "وجه COD دریافت و ثبت شد."
+    "وجه COD دریافت و ثبت شد.",
+    {
+      rule: "payment.cod_collected",
+      entityType: "payment",
+      entityId: input.paymentId,
+    }
   )
 
   notifyRoleTx(tx, "finance_manager", {
@@ -706,35 +867,49 @@ export function onInventoryAdjustedTx(
     before: number
     after: number
     mode: "set" | "increment" | "decrement"
+    /** Do not create a new receive task for this increment (cancellation restore). */
+    suppressReceiveTask?: boolean
+    /** The increment comes from a confirmed receipt and closes existing receipt tasks. */
+    confirmedReceipt?: boolean
   }
 ) {
   const threshold = lowStockThresholdTx(tx)
 
   if (input.mode === "increment") {
-    createTaskWithNotificationTx(
-      tx,
-      "warehouse_staff",
-      {
-        type: "inventory_receive",
-        title: `رسید کالای «${input.productName}»`,
-        description: `موجودی از ${input.before} به ${input.after} افزایش یافت. رسید فیزیکی و محل نگهداری را ثبت کنید.`,
-        priority: "normal",
-        relatedType: "product",
-        relatedId: input.productId,
-        dueDate: new Date(Date.now() + 24 * 60 * 60 * 1000),
-        dedupeKey: `inventory:receive:${input.productId}:${input.after}`,
-      },
-      {
-        type: "inventory.received",
-        title: "رسید کالا",
-        body: `رسید «${input.productName}» نیازمند ثبت در انبار است.`,
-        priority: "normal",
-        href: `/admin/inventory/${input.productId}`,
-        entityType: "product",
-        entityId: input.productId,
-      },
-      { allowRecurrence: true }
-    )
+    if (input.confirmedReceipt) {
+      completeReceiveTasksForEntityTx(
+        tx,
+        "product",
+        input.productId,
+        null,
+        "رسید کالا تأیید شد و وظیفه پیگیری رسید بسته شد."
+      )
+    } else if (!input.suppressReceiveTask) {
+      createTaskWithNotificationTx(
+        tx,
+        TASK_AUTO_ASSIGNMENT_ROLE_KEYS.inventory_receive,
+        {
+          type: "inventory_receive",
+          title: `رسید کالای «${input.productName}»`,
+          description: `موجودی از ${input.before} به ${input.after} افزایش یافت. رسید فیزیکی و محل نگهداری را ثبت کنید.`,
+          priority: "normal",
+          relatedType: "product",
+          relatedId: input.productId,
+          dueDate: new Date(Date.now() + 24 * 60 * 60 * 1000),
+          dedupeKey: `inventory:receive:${input.productId}:${input.after}`,
+        },
+        {
+          type: "inventory.received",
+          title: "رسید کالا",
+          body: `رسید «${input.productName}» نیازمند ثبت در انبار است.`,
+          priority: "normal",
+          href: `/admin/inventory/${input.productId}`,
+          entityType: "product",
+          entityId: input.productId,
+        },
+        { allowRecurrence: true }
+      )
+    }
   }
 
   if (input.after > threshold) {
@@ -742,7 +917,14 @@ export function onInventoryAdjustedTx(
       tx,
       `inventory:low:${input.productId}`,
       null,
-      "موجودی به بالاتر از آستانه رسید و هشدار کمبود بسته شد."
+      "موجودی به بالاتر از آستانه رسید و هشدار کمبود بسته شد.",
+      {
+        rule: "inventory.stock_restored",
+        entityType: "product",
+        entityId: input.productId,
+        stock: input.after,
+        threshold,
+      }
     )
     return
   }
@@ -764,6 +946,10 @@ export function onVariantInventoryAdjustedTx(
     before: number
     after: number
     mode: "set" | "increment" | "decrement"
+    /** Do not create a new receive task for this increment (cancellation restore). */
+    suppressReceiveTask?: boolean
+    /** The increment comes from a confirmed receipt and closes existing receipt tasks. */
+    confirmedReceipt?: boolean
   }
 ) {
   const variant = tx
@@ -784,30 +970,40 @@ export function onVariantInventoryAdjustedTx(
     `#${input.variantId}`
 
   if (input.mode === "increment") {
-    createTaskWithNotificationTx(
-      tx,
-      "warehouse_staff",
-      {
-        type: "inventory_receive",
-        title: `رسید کالای «${input.productName}» — ${label}`,
-        description: `موجودی تنوع از ${input.before} به ${input.after} افزایش یافت. رسید فیزیکی را ثبت کنید.`,
-        priority: "normal",
-        relatedType: "product_variant",
-        relatedId: input.variantId,
-        dueDate: new Date(Date.now() + 24 * 60 * 60 * 1000),
-        dedupeKey: `inventory:receive:variant:${input.variantId}:${input.after}`,
-      },
-      {
-        type: "inventory.received",
-        title: "رسید کالای تنوع",
-        body: `رسید «${input.productName}» (${label}) نیازمند ثبت در انبار است.`,
-        priority: "normal",
-        href: `/admin/inventory/variants/${input.variantId}`,
-        entityType: "product_variant",
-        entityId: input.variantId,
-      },
-      { allowRecurrence: true }
-    )
+    if (input.confirmedReceipt) {
+      completeReceiveTasksForEntityTx(
+        tx,
+        "product_variant",
+        input.variantId,
+        null,
+        "رسید کالای تنوع تأیید شد و وظیفه پیگیری رسید بسته شد."
+      )
+    } else if (!input.suppressReceiveTask) {
+      createTaskWithNotificationTx(
+        tx,
+        TASK_AUTO_ASSIGNMENT_ROLE_KEYS.inventory_receive,
+        {
+          type: "inventory_receive",
+          title: `رسید کالای «${input.productName}» — ${label}`,
+          description: `موجودی تنوع از ${input.before} به ${input.after} افزایش یافت. رسید فیزیکی را ثبت کنید.`,
+          priority: "normal",
+          relatedType: "product_variant",
+          relatedId: input.variantId,
+          dueDate: new Date(Date.now() + 24 * 60 * 60 * 1000),
+          dedupeKey: `inventory:receive:variant:${input.variantId}:${input.after}`,
+        },
+        {
+          type: "inventory.received",
+          title: "رسید کالای تنوع",
+          body: `رسید «${input.productName}» (${label}) نیازمند ثبت در انبار است.`,
+          priority: "normal",
+          href: `/admin/inventory/variants/${input.variantId}`,
+          entityType: "product_variant",
+          entityId: input.variantId,
+        },
+        { allowRecurrence: true }
+      )
+    }
   }
 
   const threshold = lowStockThresholdTx(tx)
@@ -818,7 +1014,14 @@ export function onVariantInventoryAdjustedTx(
       tx,
       `inventory:low:variant:${input.variantId}`,
       null,
-      "موجودی تنوع به بالاتر از آستانه رسید و هشدار کمبود بسته شد."
+      "موجودی تنوع به بالاتر از آستانه رسید و هشدار کمبود بسته شد.",
+      {
+        rule: "inventory.stock_restored",
+        entityType: "product_variant",
+        entityId: input.variantId,
+        stock: after,
+        threshold,
+      }
     )
     return
   }
@@ -844,7 +1047,7 @@ export function onFulfillmentAssignedTx(
   if (input.assignedUserId) {
     createTaskWithNotificationTx(
       tx,
-      "fulfillment_staff",
+      TASK_AUTO_ASSIGNMENT_ROLE_KEYS.order_fulfillment,
       {
         type: "order_fulfillment",
         title: `آماده‌سازی سفارش #ORD-${input.orderId}`,
@@ -868,12 +1071,29 @@ export function onFulfillmentAssignedTx(
         userId: input.assignedUserId,
       }
     )
+
+    /*
+     * The task may already exist from the order-confirmation event with a role
+     * assignment. Dedupe intentionally prevents a duplicate row, so the direct
+     * assignee is applied to the existing open task instead.
+     */
+    syncTaskAssignmentByDedupeKeyTx(
+      tx,
+      `order:${input.orderId}:fulfillment`,
+      input.assignedUserId,
+      input.actorId,
+      {
+        rule: "fulfillment.assigned",
+        entityType: "fulfillment",
+        entityId: input.fulfillmentId,
+      }
+    )
   }
 
   if (input.courierId) {
     createTaskWithNotificationTx(
       tx,
-      "courier",
+      TASK_AUTO_ASSIGNMENT_ROLE_KEYS.courier_delivery,
       {
         type: "courier_delivery",
         title: `تحویل سفارش #ORD-${input.orderId}`,
@@ -897,6 +1117,32 @@ export function onFulfillmentAssignedTx(
         userId: input.courierId,
       }
     )
+
+    syncTaskAssignmentByDedupeKeyTx(
+      tx,
+      `order:${input.orderId}:delivery`,
+      input.courierId,
+      input.actorId,
+      {
+        rule: "fulfillment.courier_assigned",
+        entityType: "fulfillment",
+        entityId: input.fulfillmentId,
+      }
+    )
+
+    /* Courier assignment is the real business event that closes this task. */
+    completeTaskByDedupeKeyTx(
+      tx,
+      `order:${input.orderId}:courier_assignment`,
+      input.actorId,
+      "پیک به سفارش تخصیص یافت و وظیفه تخصیص پیک بسته شد.",
+      {
+        rule: "fulfillment.courier_assigned",
+        entityType: "fulfillment",
+        entityId: input.fulfillmentId,
+        courierId: input.courierId,
+      }
+    )
   }
 }
 
@@ -911,7 +1157,7 @@ export function onFulfillmentFailedTx(
 ) {
   createTaskWithNotificationTx(
     tx,
-    "customer_support",
+    TASK_AUTO_ASSIGNMENT_ROLE_KEYS.delivery_failure,
     {
       type: "delivery_failure",
       title: `پیگیری تحویل ناموفق سفارش #ORD-${input.orderId}`,
@@ -945,7 +1191,7 @@ export function onFulfillmentExceptionTx(
 ) {
   createTaskWithNotificationTx(
     tx,
-    "admin_manager",
+    TASK_AUTO_ASSIGNMENT_ROLE_KEYS.delivery_exception,
     {
       type: "delivery_exception",
       title: `بررسی استثنای سفارش #ORD-${input.orderId}`,
@@ -964,6 +1210,64 @@ export function onFulfillmentExceptionTx(
       href: `/admin/fulfillment/${input.fulfillmentId}`,
       entityType: "fulfillment",
       entityId: input.fulfillmentId,
+    }
+  )
+}
+
+/* ==========================================================================
+   CATALOG EVENTS
+   ========================================================================== */
+
+/**
+ * Archiving a product makes every open follow-up for it obsolete. Cancellation
+ * (not silent deletion) keeps the audit trail intact.
+ */
+export function onProductArchivedTx(
+  tx: DbTx,
+  input: { productId: number; actorId: number | null }
+) {
+  closeOpenTasksForEntityTx(
+    tx,
+    "product",
+    input.productId,
+    input.actorId,
+    "محصول بایگانی شد و وظیفه باز مرتبط لغو شد.",
+    [],
+    { rule: "catalog.product_archived" }
+  )
+
+  closeTasksByDedupeKeyTx(
+    tx,
+    `inventory:low:${input.productId}`,
+    input.actorId,
+    "محصول بایگانی شد و هشدار کمبود موجودی لغو شد.",
+    { rule: "catalog.product_archived", entityId: input.productId }
+  )
+}
+
+export function onVariantDeactivatedTx(
+  tx: DbTx,
+  input: { productId: number; variantId: number; actorId: number | null }
+) {
+  closeOpenTasksForEntityTx(
+    tx,
+    "product_variant",
+    input.variantId,
+    input.actorId,
+    "تنوع محصول غیرفعال شد و وظیفه باز مرتبط لغو شد.",
+    [],
+    { rule: "catalog.variant_deactivated", productId: input.productId }
+  )
+
+  closeTasksByDedupeKeyTx(
+    tx,
+    `inventory:low:variant:${input.variantId}`,
+    input.actorId,
+    "تنوع محصول غیرفعال شد و هشدار کمبود موجودی لغو شد.",
+    {
+      rule: "catalog.variant_deactivated",
+      entityId: input.variantId,
+      productId: input.productId,
     }
   )
 }

@@ -94,7 +94,7 @@ export default function OperationsDashboard({
           </div>
 
           <Link
-            href="/admin/tasks"
+            href="/admin/tasks?status=open"
             className="inline-flex items-center gap-2 text-xs font-bold text-primary hover:text-primary-hover"
           >
             همه وظایف
@@ -156,7 +156,7 @@ export default function OperationsDashboard({
             </div>
 
             <Link
-              href="/admin/tasks"
+              href="/admin/tasks?status=open"
               className="text-xs font-bold text-primary hover:text-primary-hover"
             >
               مشاهده همه

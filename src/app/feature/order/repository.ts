@@ -26,6 +26,7 @@ import type { OrderListQuery, OrderStatus } from "./types"
 import { restoreCancelledStock } from "./stock"
 import { onOrderCancelledTx } from "@/app/feature/tasks/events"
 import { syncFulfillmentCanceledForOrderTx } from "@/app/feature/fulfillment/repository"
+import { notifyOrderCustomerTx } from "@/app/feature/notifications/order-events"
 
 /* ==========================================================================
    LIST
@@ -93,6 +94,26 @@ function buildListConditions(query: OrderListQuery): SQL[] {
   return conditions
 }
 
+/**
+ * Operational priority for the admin order list. Orders that still need a
+ * human decision (awaiting payment/review) come first, followed by paid and
+ * in-progress work. Finished or cancelled orders sink to the bottom.
+ *
+ * The tier is evaluated by SQLite before LIMIT/OFFSET so the order stays stable
+ * across pagination and keeps the newest order inside each tier first.
+ */
+function orderPriorityColumn() {
+  return sql`CASE ${orders.status}
+    WHEN 'pending' THEN 0
+    WHEN 'paid' THEN 1
+    WHEN 'processing' THEN 2
+    WHEN 'shipped' THEN 3
+    WHEN 'delivered' THEN 4
+    WHEN 'canceled' THEN 5
+    ELSE 6
+  END`
+}
+
 export async function getOrdersRepository(query: OrderListQuery) {
   const page = Math.max(query.page ?? 1, 1)
   const pageSize = Math.min(Math.max(query.pageSize ?? 12, 1), 50)
@@ -121,7 +142,7 @@ export async function getOrdersRepository(query: OrderListQuery) {
     .from(orders)
     .innerJoin(users, eq(users.id, orders.userId))
     .where(where)
-    .orderBy(desc(orders.createdAt), desc(orders.id))
+    .orderBy(orderPriorityColumn(), desc(orders.createdAt), desc(orders.id))
     .limit(pageSize)
     .offset((page - 1) * pageSize)
 
@@ -442,7 +463,16 @@ export function cancelOrderAsAdminRepository(
       orderId: id,
       actorId: adminId,
       customerInitiated: false,
-      wasPaid: false,
+      wasPaid: payment?.status === "success" && !options.paymentRefunded,
+    })
+
+    notifyOrderCustomerTx(tx, {
+      orderId: id,
+      type: "order.cancelled",
+      title: "سفارش شما لغو شد",
+      body: `سفارش #ORD-${id} توسط فروشگاه لغو شد.`,
+      priority: "high",
+      dedupeKey: `customer:order:${id}:cancelled`,
     })
 
     syncFulfillmentCanceledForOrderTx(
