@@ -656,6 +656,195 @@ async function main() {
   )
   check("authorized assignee can add a note", noteResult.success)
 
+  /* ================= TASK LIST ORDERING ================= */
+
+  const sortMarker = `SORT-${stamp}`
+  const sortSuperUser = superUser
+
+  async function createSortTask(
+    suffix: string,
+    assignedUserId: number | null,
+    priority: "low" | "normal" | "high" | "urgent"
+  ) {
+    const id = await db.transaction((tx) =>
+      tasksRepo.insertTaskTx(tx, {
+        type: "custom",
+        title: `${sortMarker}-${suffix}`,
+        priority,
+        assignedUserId,
+        createdBy: sortSuperUser.id,
+        dedupeKey: `phase3:sort:${stamp}:${suffix}`,
+      })
+    )
+    if (!id) throw new Error(`sort task ${suffix} missing`)
+    return id
+  }
+
+  const mineOpenA = await createSortTask("mine-open-a", sortSuperUser.id, "urgent")
+  const mineOpenB = await createSortTask("mine-open-b", sortSuperUser.id, "high")
+  const otherOpenA = await createSortTask("other-open-a", customer.id, "normal")
+  const otherOpenB = await createSortTask("other-open-b", null, "low")
+  const completedTask = await createSortTask("completed", sortSuperUser.id, "urgent")
+  const cancelledTask = await createSortTask("cancelled", sortSuperUser.id, "urgent")
+
+  const completeSortTask = tasksRepo.updateTaskStatusRepository(
+    completedTask,
+    "completed",
+    sortSuperUser.id
+  )
+  const cancelSortTask = tasksRepo.updateTaskStatusRepository(
+    cancelledTask,
+    "cancelled",
+    sortSuperUser.id
+  )
+  check(
+    "sorting fixture can close open tasks",
+    completeSortTask.success && cancelSortTask.success
+  )
+
+  async function collectSortedTasks(user: typeof sortSuperUser, pageSize: number) {
+    const first = await tasksService.getTasks(user, {
+      search: sortMarker,
+      status: "all",
+      page: 1,
+      pageSize,
+    })
+    const items = [...first.items]
+    for (let page = 2; page <= first.pageCount; page += 1) {
+      const next = await tasksService.getTasks(user, {
+        search: sortMarker,
+        status: "all",
+        page,
+        pageSize,
+      })
+      items.push(...next.items)
+    }
+    return { first, items }
+  }
+
+  function sortTier(item: { assignedUserId: number | null; status: string }) {
+    if (item.status === "completed" || item.status === "cancelled") return 2
+    return item.assignedUserId === sortSuperUser.id ? 0 : 1
+  }
+
+  const pagedSort = await collectSortedTasks(sortSuperUser, 2)
+  const pagedTiers = pagedSort.items.map(sortTier)
+
+  check(
+    "open tasks assigned to the current user appear first on page one",
+    pagedSort.first.items.length === 2 &&
+      pagedSort.first.items.every(
+        (item) =>
+          item.assignedUserId === sortSuperUser.id &&
+          ["pending", "in_progress", "waiting"].includes(item.status)
+      ),
+    pagedSort.first.items
+      .map((item) => `${item.title}:${item.status}:${item.assignedUserId}`)
+      .join(", ")
+  )
+
+  check(
+    "other open tasks follow the current user's tasks",
+    pagedTiers.every((tier, index) => index === 0 || tier >= pagedTiers[index - 1])
+  )
+
+  check(
+    "completed and cancelled tasks sort last",
+    pagedSort.items.length === 6 &&
+      pagedTiers.slice(0, 4).every((tier) => tier <= 1) &&
+      pagedTiers.slice(4).every((tier) => tier === 2),
+    pagedTiers.join(",")
+  )
+
+  check(
+    "tier ordering stays consistent across pagination",
+    pagedSort.first.pageCount === 3 &&
+      pagedTiers.join(",") === "0,0,1,1,2,2",
+    `pages=${pagedSort.first.pageCount} tiers=${pagedTiers.join(",")}`
+  )
+
+  const openFilter = await tasksService.getTasks(sortSuperUser, {
+    search: sortMarker,
+    status: "open",
+    pageSize: 50,
+  })
+  const closedFilter = await tasksService.getTasks(sortSuperUser, {
+    search: sortMarker,
+    status: "completed",
+    pageSize: 50,
+  })
+  check(
+    "status filters still constrain the sorted list",
+    openFilter.items.length === 4 &&
+      openFilter.items.every((item) =>
+        ["pending", "in_progress", "waiting"].includes(item.status)
+      ) &&
+      closedFilter.items.length === 1 &&
+      closedFilter.items[0]?.id === completedTask
+  )
+
+  const restrictedSort = await tasksService.getTasks(taskManager, {
+    search: sortMarker,
+    status: "all",
+    pageSize: 50,
+  })
+  check(
+    "task visibility permissions still apply to the sorted query",
+    restrictedSort.items.length === 1 &&
+      restrictedSort.items.every((item) => item.assignedUserId === customer.id),
+    restrictedSort.items
+      .map((item) => `${item.title}:${item.assignedUserId}`)
+      .join(", ")
+  )
+
+  // Completing a task moves it out of the top tier on the next query.
+  tasksRepo.updateTaskStatusRepository(mineOpenB, "completed", sortSuperUser.id)
+  const afterComplete = await tasksService.getTasks(sortSuperUser, {
+    search: sortMarker,
+    status: "all",
+    pageSize: 50,
+  })
+  const completedIndex = afterComplete.items.findIndex(
+    (item) => item.id === mineOpenB
+  )
+  const otherOpenIndex = afterComplete.items.findIndex(
+    (item) => item.id === otherOpenA
+  )
+  check(
+    "completing a task moves it behind remaining open tasks",
+    afterComplete.items[0]?.id === mineOpenA &&
+      completedIndex > otherOpenIndex &&
+      completedIndex >= afterComplete.items.length - 2,
+    `completed=${completedIndex} otherOpen=${otherOpenIndex}`
+  )
+
+  // Reassigning an open task to the current user promotes it into the top tier.
+  const promoteResult = await tasksService.assignTask(sortSuperUser, {
+    taskId: otherOpenA,
+    assignedUserId: sortSuperUser.id,
+    assignedRoleId: null,
+    note: "تست مرتب‌سازی",
+  })
+  const afterAssign = await tasksService.getTasks(sortSuperUser, {
+    search: sortMarker,
+    status: "all",
+    pageSize: 50,
+  })
+  const promotedIndex = afterAssign.items.findIndex(
+    (item) => item.id === otherOpenA
+  )
+  const unassignedOpenIndex = afterAssign.items.findIndex(
+    (item) => item.id === otherOpenB
+  )
+  check(
+    "reassigning an open task promotes it above other open tasks",
+    promoteResult.success &&
+      promotedIndex >= 0 &&
+      promotedIndex < unassignedOpenIndex &&
+      sortTier(afterAssign.items[promotedIndex]) === 0,
+    `promoted=${promotedIndex} otherOpen=${unassignedOpenIndex} success=${promoteResult.success} message=${promoteResult.message}`
+  )
+
   /* ================= AUTOMATIC TASK GENERATION ================= */
 
   const product = await db
@@ -816,11 +1005,39 @@ async function main() {
     (await taskCountByDedupe(`order:${orderId}:cod_collection`)) === 1
   )
   check(
-    "shipping completes fulfillment and assignment tasks",
-    (await taskStatusByDedupe(`order:${orderId}:fulfillment`)) === "completed" &&
-      (await taskStatusByDedupe(`order:${orderId}:courier_assignment`)) ===
+    "shipping completes fulfillment task without closing courier assignment",
+    (await taskStatusByDedupe(`order:${orderId}:fulfillment`)) ===
+      "completed" &&
+      (await taskStatusByDedupe(`order:${orderId}:courier_assignment`)) !==
         "completed"
   )
+
+  const courier = await db
+    .select({ id: schema.users.id })
+    .from(schema.users)
+    .innerJoin(schema.staffProfiles, eq(schema.staffProfiles.userId, schema.users.id))
+    .limit(1)
+    .then((rows) => rows[0])
+
+  if (courier) {
+    await db.transaction((tx) =>
+      events.onFulfillmentAssignedTx(tx, {
+        fulfillmentId: 1,
+        orderId,
+        status: "courier_assigned",
+        assignedUserId: null,
+        courierId: courier.id,
+        actorId: 1,
+      })
+    )
+    check(
+      "actual courier assignment completes the assignment task",
+      (await taskStatusByDedupe(`order:${orderId}:courier_assignment`)) ===
+        "completed"
+    )
+  } else {
+    check("actual courier assignment completes the assignment task", false)
+  }
 
   await db.transaction((tx) =>
     events.onOrderDeliveredTx(tx, { orderId, actorId: 1 })
