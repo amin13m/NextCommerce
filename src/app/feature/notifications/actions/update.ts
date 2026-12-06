@@ -37,6 +37,19 @@ export async function markNotificationReadAction(
     : { success: false, message: "اعلان پیدا نشد یا به شما تعلق ندارد." }
 }
 
+/**
+ * Client-callable variant used by the header dropdown. Reuses the same
+ * authorization and ownership checks as the form action above.
+ */
+export async function markNotificationReadByIdAction(
+  notificationId: number
+): Promise<NotificationActionState> {
+  const formData = new FormData()
+  formData.set("notificationId", String(notificationId))
+
+  return markNotificationReadAction({ success: false }, formData)
+}
+
 export async function markAllNotificationsReadAction(): Promise<NotificationActionState> {
   const user = await requirePermission("notifications.view")
   const count = await markAllNotificationsRead(user)

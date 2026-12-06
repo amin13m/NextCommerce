@@ -6,6 +6,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu"
 import { Button } from "@/components/ui"
 import { UserLogout } from "@/app/feature/auth/actions/logout"
 import UserAvatar from "@/app/feature/auth/components/UserAvatar"
+import { canAccessAdminPanel } from "@/app/feature/auth/access"
 
 interface UserDropdownProps {
   user: {
@@ -14,6 +15,10 @@ interface UserDropdownProps {
     email: string
     role: "user" | "admin" | "super_admin"
     avatarUrl?: string | null
+    isSuperAdmin: boolean
+    isStaff: boolean
+    staffActive: boolean
+    permissions: string[]
   }
 }
 
@@ -69,6 +74,24 @@ export default function UserDropdown({ user }: UserDropdownProps) {
 
           <DropdownMenu.Item asChild>
             <Link
+              href="/notifications"
+              className="block rounded-xl px-3 py-2 text-center text-sm outline-none hover:bg-muted focus:bg-muted"
+            >
+              اعلان‌ها
+            </Link>
+          </DropdownMenu.Item>
+
+          <DropdownMenu.Item asChild>
+            <Link
+              href="/questions"
+              className="block rounded-xl px-3 py-2 text-center text-sm outline-none hover:bg-muted focus:bg-muted"
+            >
+              پرسش‌های من
+            </Link>
+          </DropdownMenu.Item>
+
+          <DropdownMenu.Item asChild>
+            <Link
               href="/wishlist"
               className="block rounded-xl px-3 py-2 text-center text-sm outline-none hover:bg-muted focus:bg-muted"
             >
@@ -76,7 +99,7 @@ export default function UserDropdown({ user }: UserDropdownProps) {
             </Link>
           </DropdownMenu.Item>
 
-          {(user.role === "admin" || user.role === "super_admin") && (
+          {canAccessAdminPanel(user) && (
             <DropdownMenu.Item asChild>
               <Link
                 href="/admin"

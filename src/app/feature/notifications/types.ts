@@ -6,6 +6,12 @@ export type NotificationPriorityFilter =
 
 export type NotificationReadFilter = "all" | "unread" | "read"
 
+/**
+ * Staff operations and customer-facing events share the notification table but
+ * are filtered by audience so one stream can never leak into the other.
+ */
+export type NotificationAudience = "admin" | "customer"
+
 export interface NotificationListItem {
   id: number
   type: string
@@ -41,6 +47,7 @@ export interface NotificationListResult {
 export interface NotificationInput {
   userId?: number | null
   roleId?: number | null
+  audience?: NotificationAudience
   type: string
   title: string
   body: string
@@ -94,7 +101,16 @@ export const NOTIFICATION_TYPE_LABELS: Record<string, string> = {
   "order.paid": "پرداخت سفارش",
   "order.processing": "پردازش سفارش",
   "order.shipped": "ارسال سفارش",
+  "order.courier_assigned": "تخصیص پیک",
+  "order.picked_up": "تحویل به پیک",
+  "order.out_for_delivery": "در مسیر تحویل",
+  "order.tracking_available": "کد رهگیری",
+  "order.delivered": "تحویل سفارش",
+  "order.delivery_failed": "تحویل ناموفق",
+  "order.shipping_exception": "اختلال در ارسال",
+  "order.receipt_confirmed": "تأیید دریافت",
   "order.cancelled": "لغو سفارش",
+  "question.answered": "پاسخ پرسش محصول",
   "payment.failed": "خطای پرداخت",
   "payment.refunded": "بازگشت وجه",
   "payment.cod_collected": "دریافت وجه COD",

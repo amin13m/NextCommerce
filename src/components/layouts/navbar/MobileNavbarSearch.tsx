@@ -200,7 +200,7 @@ export default function MobileNavbarSearch({
               duration-300 ease-out
               ${open
                 ? "translate-x-8 opacity-0"
-                : "translate-x-0 opacity-100"
+                : "opacity-100"
               }
             `}
           >

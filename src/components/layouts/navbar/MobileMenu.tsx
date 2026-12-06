@@ -20,6 +20,7 @@ import {
 import { Button } from "@/components/ui"
 import { UserLogout } from "@/app/feature/auth/actions/logout"
 import UserAvatar from "@/app/feature/auth/components/UserAvatar"
+import { canAccessAdminPanel } from "@/app/feature/auth/access"
 
 interface MobileMenuProps {
 	user: {
@@ -28,6 +29,10 @@ interface MobileMenuProps {
 		email: string
 		role: "user" | "admin" | "super_admin"
 		avatarUrl?: string | null
+		isSuperAdmin: boolean
+		isStaff: boolean
+		staffActive: boolean
+		permissions: string[]
 	} | null
 	cartCount?: number
 }
@@ -304,7 +309,7 @@ export default function MobileMenu({
 
 											<MenuLink href="/orders" icon={Package} label="سفارش‌های من" onClick={() => setOpen(false)} />
 
-											{(user.role === "admin" || user.role === "super_admin") && (
+											{canAccessAdminPanel(user) && (
 												<MenuLink href="/admin" icon={LayoutGrid} label="پنل مدیریت" onClick={() => setOpen(false)} />
 											)}
 

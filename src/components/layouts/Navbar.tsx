@@ -11,13 +11,42 @@ import { getCurrentUser } from "@/app/feature/auth/auth"
 import { getCartItemCount, getGuestCartItemCount } from "@/app/feature/cart/service"
 import { readGuestCartToken } from "@/app/feature/cart/guest"
 import ProductsDropdown from "./navbar/BrandsDropdown"
+import CustomerNotifications from "./navbar/CustomerNotifications"
 import ThemeToggle from "@/components/common/ThemeToggle"
+import {
+  getCustomerRecentNotifications,
+  getCustomerUnreadNotificationCount,
+} from "@/app/feature/notifications/customer-service"
 
 export default async function Navbar() {
   const user = await getCurrentUser()
   const cartCount = user
     ? await getCartItemCount(user.id)
     : await getGuestCartItemCount(await readGuestCartToken())
+
+  let unreadNotifications = 0
+  let recentNotifications: Awaited<
+    ReturnType<typeof getCustomerRecentNotifications>
+  > = []
+
+  if (user) {
+    const notificationSummary = await Promise.all([
+      getCustomerUnreadNotificationCount(user.id),
+      getCustomerRecentNotifications(user.id, 5),
+    ])
+
+    unreadNotifications = notificationSummary[0]
+    recentNotifications = notificationSummary[1]
+  }
+
+  const notificationItems = recentNotifications.map((item) => ({
+    id: item.id,
+    title: item.title,
+    body: item.body,
+    href: item.href,
+    priority: item.priority,
+    createdAt: item.createdAt?.toISOString() ?? null,
+  }))
 
   return (
     <header className="sticky top-0 z-[70] border-b border-border bg-background/80 backdrop-blur">
@@ -54,6 +83,13 @@ export default async function Navbar() {
 
             <MobileNavbarSearch>
 
+
+              {user && (
+                <CustomerNotifications
+                  unreadCount={unreadNotifications}
+                  notifications={notificationItems}
+                />
+              )}
               {/* Cart */}
               <Button
                 variant="ghost"
@@ -122,6 +158,13 @@ export default async function Navbar() {
 
           {/* Desktop right actions */}
           <div className="hidden items-center gap-1 sm:gap-2 lg:flex">
+
+            {user && (
+              <CustomerNotifications
+                unreadCount={unreadNotifications}
+                notifications={notificationItems}
+              />
+            )}
 
             <Button
               variant="ghost"

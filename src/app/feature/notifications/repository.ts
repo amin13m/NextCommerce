@@ -18,6 +18,7 @@ import {
 } from "@/db/schema"
 
 import type {
+  NotificationAudience,
   NotificationInput,
   NotificationListQuery,
   NotificationPriority,
@@ -45,6 +46,7 @@ export function insertNotificationTx(
     .values({
       userId: input.userId ?? null,
       roleId: input.roleId ?? null,
+      audience: input.audience ?? "admin",
       type: input.type,
       title: input.title,
       body: input.body,
@@ -78,7 +80,8 @@ export async function createNotificationRepository(
  */
 function visibilityConditions(
   userId: number,
-  roleIds: number[]
+  roleIds: number[],
+  audience: NotificationAudience
 ): SQL[] {
   const recipient =
     roleIds.length > 0
@@ -90,6 +93,7 @@ function visibilityConditions(
 
   return [
     recipient as SQL,
+    eq(notifications.audience, audience),
     isNull(notifications.archivedAt),
     or(
       isNull(notifications.expiresAt),
@@ -101,9 +105,10 @@ function visibilityConditions(
 function buildConditions(
   userId: number,
   roleIds: number[],
-  query: NotificationListQuery
+  query: NotificationListQuery,
+  audience: NotificationAudience
 ): SQL[] {
-  const conditions = visibilityConditions(userId, roleIds)
+  const conditions = visibilityConditions(userId, roleIds, audience)
 
   if (query.status === "unread") {
     conditions.push(isNull(notificationReads.id))
@@ -135,11 +140,12 @@ function buildConditions(
 export async function getNotificationsRepository(
   userId: number,
   roleIds: number[],
-  query: NotificationListQuery
+  query: NotificationListQuery,
+  audience: NotificationAudience = "admin"
 ) {
   const page = Math.max(query.page ?? 1, 1)
   const pageSize = Math.min(Math.max(query.pageSize ?? 15, 1), 50)
-  const conditions = buildConditions(userId, roleIds, query)
+  const conditions = buildConditions(userId, roleIds, query, audience)
   const where = and(...conditions)
 
   const rows = await db
@@ -198,7 +204,7 @@ export async function getNotificationsRepository(
     )
     .where(
       and(
-        ...visibilityConditions(userId, roleIds),
+        ...visibilityConditions(userId, roleIds, audience),
         isNull(notificationReads.id)
       )
     )
@@ -218,7 +224,8 @@ export async function getNotificationsRepository(
 export async function getRecentNotificationsRepository(
   userId: number,
   roleIds: number[],
-  limit = 5
+  limit = 5,
+  audience: NotificationAudience = "admin"
 ) {
   const rows = await db
     .select({
@@ -246,7 +253,7 @@ export async function getRecentNotificationsRepository(
     )
     .where(
       and(
-        ...visibilityConditions(userId, roleIds),
+        ...visibilityConditions(userId, roleIds, audience),
         isNull(notificationReads.id)
       )
     )
@@ -264,7 +271,8 @@ export async function getRecentNotificationsRepository(
 
 export async function getUnreadNotificationCountRepository(
   userId: number,
-  roleIds: number[]
+  roleIds: number[],
+  audience: NotificationAudience = "admin"
 ): Promise<number> {
   const rows = await db
     .select({ total: sql<number>`COUNT(*)` })
@@ -278,7 +286,7 @@ export async function getUnreadNotificationCountRepository(
     )
     .where(
       and(
-        ...visibilityConditions(userId, roleIds),
+        ...visibilityConditions(userId, roleIds, audience),
         isNull(notificationReads.id)
       )
     )
@@ -293,7 +301,8 @@ export async function getUnreadNotificationCountRepository(
 export async function markNotificationReadRepository(
   userId: number,
   roleIds: number[],
-  notificationId: number
+  notificationId: number,
+  audience: NotificationAudience = "admin"
 ): Promise<boolean> {
   const visible = await db
     .select({ id: notifications.id, userId: notifications.userId })
@@ -301,7 +310,7 @@ export async function markNotificationReadRepository(
     .where(
       and(
         eq(notifications.id, notificationId),
-        ...visibilityConditions(userId, roleIds)
+        ...visibilityConditions(userId, roleIds, audience)
       )
     )
     .limit(1)
@@ -328,7 +337,8 @@ export async function markNotificationReadRepository(
 
 export async function markAllNotificationsReadRepository(
   userId: number,
-  roleIds: number[]
+  roleIds: number[],
+  audience: NotificationAudience = "admin"
 ): Promise<number> {
   const rows = await db
     .select({ id: notifications.id })
@@ -342,7 +352,7 @@ export async function markAllNotificationsReadRepository(
     )
     .where(
       and(
-        ...visibilityConditions(userId, roleIds),
+        ...visibilityConditions(userId, roleIds, audience),
         isNull(notificationReads.id)
       )
     )
