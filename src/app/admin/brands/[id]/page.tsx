@@ -6,7 +6,7 @@ import { ArrowRight, Pencil } from "lucide-react"
 import { Button } from "@/components/ui"
 import { EmptyState, PageHeader } from "@/components/admin/ui"
 
-import { requirePermission } from "@/app/feature/auth/auth"
+import { hasPermission, requirePermission } from "@/app/feature/auth/auth"
 import { assertModuleEnabled } from "@/app/feature/module/guard"
 import { getAdminBrandDetail } from "@/app/feature/brand/admin-service"
 import { formatNumber, formatPrice } from "@/lib/format"
@@ -18,7 +18,8 @@ interface PageProps {
 }
 
 export default async function BrandDetailPage({ params }: PageProps) {
-  await requirePermission("brands.view")
+  const user = await requirePermission("brands.view")
+  const canUpdate = hasPermission(user, "brands.update")
   await assertModuleEnabled("brands")
 
   const { id } = await params
@@ -41,12 +42,14 @@ export default async function BrandDetailPage({ params }: PageProps) {
                 بازگشت
               </Link>
             </Button>
-            <Button asChild>
-              <Link href={`/admin/brands/${brand.id}/edit`}>
-                <Pencil size={16} />
-                ویرایش
-              </Link>
-            </Button>
+            {canUpdate && (
+              <Button asChild>
+                <Link href={`/admin/brands/${brand.id}/edit`}>
+                  <Pencil size={16} />
+                  ویرایش
+                </Link>
+              </Button>
+            )}
           </div>
         }
       />

@@ -14,7 +14,7 @@ import {
 } from "@/components/ui"
 
 import { EmptyState, PageHeader, Pagination } from "@/components/admin/ui"
-import { requirePermission } from "@/app/feature/auth/auth"
+import { hasPermission, requirePermission } from "@/app/feature/auth/auth"
 import InventoryAdjustForm from "@/app/feature/inventory/components/InventoryAdjustForm"
 
 import {
@@ -39,7 +39,8 @@ function first(value: string | string[] | undefined): string | undefined {
 export default async function AdminInventoryPage({
   searchParams,
 }: PageProps) {
-  await requirePermission("inventory.view")
+  const user = await requirePermission("inventory.view")
+  const canAdjust = hasPermission(user, "inventory.adjust")
 
   const params = await searchParams
 
@@ -261,11 +262,13 @@ export default async function AdminInventoryPage({
                       </td>
 
                       <td className="px-5 py-4">
-                        <InventoryAdjustForm
-                          productId={item.id}
-                          currentStock={item.stock}
-                          warehouses={warehouses}
-                        />
+                        {canAdjust && (
+                          <InventoryAdjustForm
+                            productId={item.id}
+                            currentStock={item.stock}
+                            warehouses={warehouses}
+                          />
+                        )}
                       </td>
 
                       <td className="px-5 py-4">

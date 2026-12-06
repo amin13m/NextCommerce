@@ -5,7 +5,7 @@ import { ArrowRight, Pencil } from "lucide-react"
 import { Button } from "@/components/ui"
 import { EmptyState, PageHeader } from "@/components/admin/ui"
 
-import { requirePermission } from "@/app/feature/auth/auth"
+import { hasPermission, requirePermission } from "@/app/feature/auth/auth"
 import { assertModuleEnabled } from "@/app/feature/module/guard"
 import { getAdminCouponDetail } from "@/app/feature/coupon/service"
 import {
@@ -36,7 +36,8 @@ function Stat({
 }
 
 export default async function CouponDetailPage({ params }: PageProps) {
-  await requirePermission("discounts.view")
+  const user = await requirePermission("discounts.view")
+  const canManage = hasPermission(user, "discounts.manage")
   await assertModuleEnabled("discounts")
 
   const { id } = await params
@@ -61,12 +62,14 @@ export default async function CouponDetailPage({ params }: PageProps) {
                 بازگشت
               </Link>
             </Button>
-            <Button asChild>
-              <Link href={`/admin/discounts/${coupon.id}/edit`}>
-                <Pencil size={16} />
-                ویرایش
-              </Link>
-            </Button>
+            {canManage && (
+              <Button asChild>
+                <Link href={`/admin/discounts/${coupon.id}/edit`}>
+                  <Pencil size={16} />
+                  ویرایش
+                </Link>
+              </Button>
+            )}
           </div>
         }
       />

@@ -7,12 +7,21 @@ import { Button, Input } from "@/components/ui"
 
 import { deleteReviewAction, moderateReviewAction } from "../actions"
 
+/**
+ * Moderation controls require `reviews.update`; permanent deletion requires
+ * `reviews.delete`. Flags come from the server-resolved permission matrix; the
+ * server actions re-check them.
+ */
 export default function ReviewRowActions({
   id,
   status,
+  canModerate,
+  canDelete,
 }: {
   id: number
   status: "pending" | "approved" | "rejected"
+  canModerate: boolean
+  canDelete: boolean
 }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
@@ -53,68 +62,76 @@ export default function ReviewRowActions({
     })
   }
 
+  if (!canModerate && !canDelete) return null
+
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-1.5">
-        {status !== "approved" && (
-          <Button
-            type="button"
-            size="sm"
-            disabled={isPending}
-            onClick={() => moderate("approved")}
-            className="bg-success-soft text-success-strong hover:bg-success-soft/80"
-          >
-            تأیید
-          </Button>
+        {canModerate && (
+          <>
+            {status !== "approved" && (
+              <Button
+                type="button"
+                size="sm"
+                disabled={isPending}
+                onClick={() => moderate("approved")}
+                className="bg-success-soft text-success-strong hover:bg-success-soft/80"
+              >
+                تأیید
+              </Button>
+            )}
+
+            {status !== "rejected" && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={isPending}
+                onClick={() => moderate("rejected")}
+              >
+                رد
+              </Button>
+            )}
+
+            {status !== "pending" && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={isPending}
+                onClick={() => moderate("pending")}
+              >
+                در انتظار
+              </Button>
+            )}
+
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={isPending}
+              onClick={() => setShowNote((value) => !value)}
+            >
+              یادداشت
+            </Button>
+          </>
         )}
 
-        {status !== "rejected" && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={isPending}
-            onClick={() => moderate("rejected")}
-          >
-            رد
-          </Button>
-        )}
-
-        {status !== "pending" && (
+        {canDelete && (
           <Button
             type="button"
             size="sm"
             variant="ghost"
             disabled={isPending}
-            onClick={() => moderate("pending")}
+            onClick={remove}
+            className="text-danger-strong hover:bg-danger-soft"
           >
-            در انتظار
+            حذف
           </Button>
         )}
-
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          disabled={isPending}
-          onClick={() => setShowNote((value) => !value)}
-        >
-          یادداشت
-        </Button>
-
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          disabled={isPending}
-          onClick={remove}
-          className="text-danger-strong hover:bg-danger-soft"
-        >
-          حذف
-        </Button>
       </div>
 
-      {showNote && (
+      {showNote && canModerate && (
         <div className="space-y-1.5">
           <Input
             value={note}

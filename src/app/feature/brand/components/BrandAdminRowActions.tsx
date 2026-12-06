@@ -15,11 +15,15 @@ export default function BrandAdminRowActions({
   name,
   isActive,
   productCount,
+  canUpdate,
+  canDelete,
 }: {
   id: number
   name: string
   isActive: boolean
   productCount: number
+  canUpdate: boolean
+  canDelete: boolean
 }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
@@ -65,29 +69,35 @@ export default function BrandAdminRowActions({
     })
   }
 
+  if (!canUpdate && !canDelete) return null
+
   return (
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-center gap-1">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={isPending}
-          onClick={toggle}
-        >
-          {isActive ? "غیرفعال" : "فعال"}
-        </Button>
+        {canUpdate && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={isPending}
+            onClick={toggle}
+          >
+            {isActive ? "غیرفعال" : "فعال"}
+          </Button>
+        )}
 
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={isPending}
-          onClick={remove}
-          className="text-danger-strong hover:bg-danger-soft"
-        >
-          حذف
-        </Button>
+        {canDelete && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={isPending}
+            onClick={remove}
+            className="text-danger-strong hover:bg-danger-soft"
+          >
+            حذف
+          </Button>
+        )}
       </div>
 
       {error && (

@@ -349,7 +349,7 @@ export default function AdminOrderTimeline({
               <p className="mt-3 inline-flex rounded-lg bg-muted px-3 py-1.5 text-[11px] font-semibold text-muted-foreground">
                 {currentStep.key === "payment"
                   ? "در انتظار تأیید پرداخت توسط درگاه"
-                  : "در این مرحله اقدام مدیر لازم نیست"}
+                  : "در این مرحله اقدام شما لازم نیست"}
               </p>
             )}
           </div>

@@ -5,7 +5,7 @@ import { Plus, Search, TicketPercent } from "lucide-react"
 import { Button, Input, Select } from "@/components/ui"
 import { EmptyState, PageHeader, Pagination } from "@/components/admin/ui"
 
-import { requirePermission } from "@/app/feature/auth/auth"
+import { hasPermission, requirePermission } from "@/app/feature/auth/auth"
 import { assertModuleEnabled } from "@/app/feature/module/guard"
 import CouponRowActions from "@/app/feature/coupon/components/CouponRowActions"
 import { couponListQuerySchema } from "@/app/feature/coupon/schema"
@@ -29,7 +29,8 @@ function first(value: string | string[] | undefined): string | undefined {
 export default async function AdminDiscountsPage({
   searchParams,
 }: PageProps) {
-  await requirePermission("discounts.view")
+  const user = await requirePermission("discounts.view")
+  const canManage = hasPermission(user, "discounts.manage")
   await assertModuleEnabled("discounts")
 
   const params = await searchParams
@@ -53,12 +54,14 @@ export default async function AdminDiscountsPage({
         title="کدهای تخفیف"
         description={`${formatNumber(result.total)} کد تخفیف ثبت شده است.`}
         actions={
-          <Button asChild>
-            <Link href="/admin/discounts/new">
-              <Plus size={16} />
-              کد تخفیف جدید
-            </Link>
-          </Button>
+          canManage ? (
+            <Button asChild>
+              <Link href="/admin/discounts/new">
+                <Plus size={16} />
+                کد تخفیف جدید
+              </Link>
+            </Button>
+          ) : null
         }
       />
 
@@ -110,9 +113,11 @@ export default async function AdminDiscountsPage({
           title="کد تخفیفی یافت نشد"
           description="با فیلترهای انتخاب‌شده کدی وجود ندارد. یک کد تخفیف جدید ایجاد کنید."
           action={
-            <Button asChild>
-              <Link href="/admin/discounts/new">ایجاد کد تخفیف</Link>
-            </Button>
+            canManage ? (
+              <Button asChild>
+                <Link href="/admin/discounts/new">ایجاد کد تخفیف</Link>
+              </Button>
+            ) : null
           }
         />
       ) : (
@@ -205,16 +210,20 @@ export default async function AdminDiscountsPage({
                           >
                             جزئیات
                           </Link>
-                          <Link
-                            href={`/admin/discounts/${item.id}/edit`}
-                            className="rounded-lg px-2 py-1 text-xs font-bold text-foreground hover:bg-muted"
-                          >
-                            ویرایش
-                          </Link>
-                          <CouponRowActions
-                            id={item.id}
-                            isActive={item.isActive}
-                          />
+                          {canManage && (
+                            <>
+                              <Link
+                                href={`/admin/discounts/${item.id}/edit`}
+                                className="rounded-lg px-2 py-1 text-xs font-bold text-foreground hover:bg-muted"
+                              >
+                                ویرایش
+                              </Link>
+                              <CouponRowActions
+                                id={item.id}
+                                isActive={item.isActive}
+                              />
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>

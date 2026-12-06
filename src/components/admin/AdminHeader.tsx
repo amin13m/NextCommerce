@@ -1,8 +1,9 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState, useTransition } from "react"
 
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 
 import {
   Menu,
@@ -10,8 +11,16 @@ import {
   Bell,
   ChevronDown,
   ClipboardList,
+  Check,
+  CheckCheck,
+  RefreshCw,
 } from "lucide-react"
 
+import { useAccess } from "@/app/feature/auth/components/PermissionProvider"
+import {
+  markAllNotificationsReadAction,
+  markNotificationReadByIdAction,
+} from "@/app/feature/notifications/actions/update"
 import {
   NOTIFICATION_PRIORITY_META,
   type NotificationPriority,
@@ -48,7 +57,115 @@ export function AdminHeader({
   openTasks,
   user,
 }: Props) {
+  const router = useRouter()
+  const access = useAccess()
   const [showNotifications, setShowNotifications] = useState(false)
+  const [isPending, startTransition] = useTransition()
+  const [readIds, setReadIds] = useState<number[]>([])
+  const [markAllStartedFor, setMarkAllStartedFor] = useState<
+    RecentNotification[] | null
+  >(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const inFlightReads = useRef<Set<number>>(new Set())
+  const markAllInFlight = useRef(false)
+
+  /*
+   * Optimistic state is derived from the current server props instead of a
+   * mirrored state value. Once the refreshed list arrives, read items simply
+   * disappear from the unread-only payload and the badge returns to the
+   * server count without any effect-driven state sync.
+   */
+  const allReadStarted = markAllStartedFor === recentNotifications
+
+  const effectiveReadIds = allReadStarted
+    ? recentNotifications.map((item) => item.id)
+    : readIds.filter((id) =>
+        recentNotifications.some((item) => item.id === id)
+      )
+
+  const displayedUnread = allReadStarted
+    ? 0
+    : Math.max(0, unreadNotifications - effectiveReadIds.length)
+
+  function isLocallyRead(id: number): boolean {
+    return effectiveReadIds.includes(id)
+  }
+
+  function toggleNotifications() {
+    setError(null)
+    setShowNotifications((current) => !current)
+  }
+
+  function refreshNotifications() {
+    setError(null)
+    startTransition(() => {
+      router.refresh()
+    })
+  }
+
+  function markRead(id: number) {
+    if (inFlightReads.current.has(id)) return
+    if (isLocallyRead(id)) return
+
+    inFlightReads.current.add(id)
+    setError(null)
+
+    // Optimistic read indicator + badge, reverted below if the action fails.
+    setReadIds((current) =>
+      current.includes(id) ? current : [...current, id]
+    )
+
+    startTransition(async () => {
+      try {
+        const result = await markNotificationReadByIdAction(id)
+
+        if (!result.success) {
+          setReadIds((current) => current.filter((item) => item !== id))
+          setError(result.message ?? "خطا در ثبت اعلان. دوباره تلاش کنید.")
+          return
+        }
+
+        router.refresh()
+      } catch {
+        setReadIds((current) => current.filter((item) => item !== id))
+        setError("خطا در ثبت اعلان. دوباره تلاش کنید.")
+      } finally {
+        inFlightReads.current.delete(id)
+      }
+    })
+  }
+
+  function markAllRead() {
+    if (markAllInFlight.current || displayedUnread === 0) return
+
+    markAllInFlight.current = true
+    setError(null)
+
+    const previousSnapshot = markAllStartedFor
+    setMarkAllStartedFor(recentNotifications)
+
+    startTransition(async () => {
+      try {
+        const result = await markAllNotificationsReadAction()
+
+        if (!result.success) {
+          setMarkAllStartedFor(previousSnapshot)
+          setError(
+            result.message ?? "خطا در خواندن اعلان‌ها. دوباره تلاش کنید."
+          )
+          return
+        }
+
+        router.refresh()
+      } catch {
+        setMarkAllStartedFor(previousSnapshot)
+        setError("خطا در خواندن اعلان‌ها. دوباره تلاش کنید.")
+      } finally {
+        markAllInFlight.current = false
+      }
+    })
+  }
 
   return (
     <header className="sticky top-16 z-30 flex h-[76px] items-center justify-between border-b border-border bg-card/95 px-4 backdrop-blur-md sm:px-6 lg:top-[72px] lg:px-8">
@@ -87,38 +204,42 @@ export function AdminHeader({
       </div>
 
       <div className="flex items-center gap-1 sm:gap-2">
-        <Link
-          href="/admin/tasks"
-          aria-label={`وظایف (${openTasks} باز)`}
-          className={iconButton}
-        >
-          <ClipboardList size={20} />
-
-          {openTasks > 0 && (
-            <span className="absolute -left-1 -top-1 flex min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground ring-2 ring-card">
-              {openTasks.toLocaleString("fa-IR")}
-            </span>
-          )}
-        </Link>
-
-        <div className="relative">
-          <button
-            onClick={() => setShowNotifications(!showNotifications)}
-            aria-label="اعلان‌ها"
-            aria-expanded={showNotifications}
+        {access.hasPermission("tasks.view") && (
+          <Link
+            href="/admin/tasks?status=open"
+            aria-label={`وظایف (${openTasks} باز)`}
             className={iconButton}
           >
-            <Bell size={20} />
+            <ClipboardList size={20} />
 
-            {unreadNotifications > 0 && (
-              <span className="absolute -left-1 -top-1 flex min-w-5 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white ring-2 ring-card">
-                {unreadNotifications.toLocaleString("fa-IR")}
+            {openTasks > 0 && (
+              <span className="absolute -left-1 -top-1 flex min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground ring-2 ring-card">
+                {openTasks.toLocaleString("fa-IR")}
               </span>
             )}
-          </button>
+          </Link>
+        )}
+
+        <div className="relative">
+          {access.hasPermission("notifications.view") && (
+            <button
+              onClick={toggleNotifications}
+              aria-label="اعلان‌ها"
+              aria-expanded={showNotifications}
+              className={iconButton}
+            >
+              <Bell size={20} />
+
+              {displayedUnread > 0 && (
+                <span className="absolute -left-1 -top-1 flex min-w-5 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white ring-2 ring-card">
+                  {displayedUnread.toLocaleString("fa-IR")}
+                </span>
+              )}
+            </button>
+          )}
 
           {showNotifications && (
-            <div className="absolute left-0 top-12 w-80 rounded-2xl border border-border bg-surface-elevated p-4 shadow-[0_24px_50px_-24px_rgba(15,23,42,0.28)]">
+            <div className="fixed left-1/2 top-[calc(100%+0.5rem)] z-[80] w-80 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-2xl border border-border bg-surface-elevated p-4 shadow-[0_24px_50px_-24px_rgba(15,23,42,0.28)] lg:absolute lg:left-0 lg:top-12 lg:z-auto lg:translate-x-0">
               <div className="flex items-center justify-between gap-2">
                 <p className="font-bold text-foreground">اعلان‌ها</p>
 
@@ -131,7 +252,35 @@ export function AdminHeader({
                 </Link>
               </div>
 
-              <div className="mt-3 space-y-2 text-sm">
+              <div className="mt-3 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={markAllRead}
+                  disabled={isPending || displayedUnread === 0}
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-primary transition hover:bg-muted disabled:opacity-40"
+                >
+                  <CheckCheck size={13} />
+                  خواندن همه
+                </button>
+
+                <button
+                  type="button"
+                  onClick={refreshNotifications}
+                  disabled={isPending}
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-muted-foreground transition hover:bg-muted disabled:opacity-40"
+                >
+                  <RefreshCw size={13} className={isPending ? "animate-spin" : ""} />
+                  به‌روزرسانی
+                </button>
+              </div>
+
+              {error && (
+                <p role="alert" className="mt-2 text-[11px] text-danger">
+                  {error}
+                </p>
+              )}
+
+              <div className="mt-3 max-h-80 space-y-2 overflow-y-auto text-sm lg:max-h-none lg:overflow-visible">
                 {recentNotifications.length === 0 && (
                   <p className="rounded-xl border border-border bg-muted/60 p-3 text-muted-foreground">
                     اعلان جدیدی وجود ندارد.
@@ -144,6 +293,8 @@ export function AdminHeader({
                       notification.priority as NotificationPriority
                     ] ?? NOTIFICATION_PRIORITY_META.normal
 
+                  const isRead = isLocallyRead(notification.id)
+
                   const content = (
                     <>
                       <div className="flex items-center gap-2">
@@ -153,6 +304,12 @@ export function AdminHeader({
                         <p className="font-semibold text-foreground">
                           {notification.title}
                         </p>
+                        {isRead && (
+                          <Check
+                            size={13}
+                            className="ms-auto shrink-0 text-primary"
+                          />
+                        )}
                       </div>
 
                       <p className="mt-1 line-clamp-2 text-xs leading-6 text-muted-foreground">
@@ -169,22 +326,34 @@ export function AdminHeader({
                     </>
                   )
 
+                  const itemClassName = `block rounded-xl border p-3 transition-colors hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 ${
+                    isRead
+                      ? "border-border bg-card opacity-70"
+                      : "border-border bg-muted/60"
+                  }`
+
                   return notification.href ? (
                     <Link
                       key={notification.id}
                       href={notification.href}
-                      onClick={() => setShowNotifications(false)}
-                      className="block rounded-xl border border-border bg-muted/60 p-3 transition-colors hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+                      onClick={() => {
+                        setShowNotifications(false)
+                        markRead(notification.id)
+                      }}
+                      className={itemClassName}
                     >
                       {content}
                     </Link>
                   ) : (
-                    <div
+                    <button
                       key={notification.id}
-                      className="rounded-xl border border-border bg-muted/60 p-3"
+                      type="button"
+                      onClick={() => markRead(notification.id)}
+                      disabled={isPending || isRead}
+                      className={`w-full text-right ${itemClassName}`}
                     >
                       {content}
-                    </div>
+                    </button>
                   )
                 })}
               </div>

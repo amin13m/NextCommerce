@@ -9,7 +9,7 @@ import {
 } from "@/components/ui"
 import { EmptyState, PageHeader, Pagination } from "@/components/admin/ui"
 
-import { requirePermission } from "@/app/feature/auth/auth"
+import { hasPermission, requirePermission } from "@/app/feature/auth/auth"
 import { getAuditLogs } from "@/app/feature/audit/service"
 import { auditLogQuerySchema } from "@/app/feature/audit/schema"
 import AuditCleanupForm from "@/app/feature/audit/components/AuditCleanupForm"
@@ -32,7 +32,8 @@ export default async function AuditLogsPage({
   searchParams,
 }: PageProps) {
   // Independent authorization on every read, not just hidden navigation.
-  await requirePermission("audit.view")
+  const user = await requirePermission("audit.view")
+  const canCleanup = hasPermission(user, "audit.cleanup")
 
   const params = await searchParams
 
@@ -247,6 +248,7 @@ export default async function AuditLogsPage({
         </div>
       )}
 
+      {canCleanup && (
       <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
         <div className="flex items-center gap-2">
           <ScrollText size={18} className="text-primary" />
@@ -265,6 +267,7 @@ export default async function AuditLogsPage({
           <AuditCleanupForm />
         </div>
       </section>
+      )}
     </div>
   )
 }

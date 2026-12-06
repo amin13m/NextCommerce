@@ -4,6 +4,14 @@ import { deleteSession, findSession, findUserById } from "./repositoy";
 import { redirect } from "next/navigation";
 import forbidden from "./permission";
 import type { SafeUser } from "./types";
+import {
+    canAccessAdminPanel,
+    hasAnyPermission,
+    hasPermission,
+} from "./access";
+
+/** Client-safe permission helpers, re-exported for server callers. */
+export { canAccessAdminPanel, hasAnyPermission, hasPermission };
 
 
 
@@ -70,22 +78,11 @@ export async function requireUser(next?: string) {
 export async function requireAdmin() {
     const user = await requireUser()
 
-    if (!user.isStaff || !user.staffActive) {
-        forbidden()
-    }
-
-    if (user.isSuperAdmin) return user
-
-    if (user.roles.length === 0 || user.permissions.length === 0) {
+    if (!canAccessAdminPanel(user)) {
         forbidden()
     }
 
     return user
-}
-
-
-export function hasPermission(user: SafeUser, permission: string) {
-    return user.isSuperAdmin || user.permissions.includes(permission)
 }
 
 
@@ -107,7 +104,7 @@ export async function requirePermission(permission: string) {
 export async function requireAnyPermission(permissions: string[]) {
     const user = await requireAdmin()
 
-    if (!permissions.some((permission) => hasPermission(user, permission))) {
+    if (!hasAnyPermission(user, permissions)) {
         forbidden()
     }
 

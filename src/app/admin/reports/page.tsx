@@ -11,7 +11,7 @@ import {
 import { Button, Input } from "@/components/ui"
 import { PageHeader } from "@/components/admin/ui"
 
-import { requirePermission } from "@/app/feature/auth/auth"
+import { hasPermission, requirePermission } from "@/app/feature/auth/auth"
 import { assertModuleEnabled } from "@/app/feature/module/guard"
 import {
   EXPORT_LABELS,
@@ -64,7 +64,8 @@ function SummaryCard({
 }
 
 export default async function AdminReportsPage({ searchParams }: PageProps) {
-  await requirePermission("reports.view")
+  const user = await requirePermission("reports.view")
+  const canExport = hasPermission(user, "reports.export")
   await assertModuleEnabled("reports")
 
   const params = await searchParams
@@ -318,7 +319,8 @@ export default async function AdminReportsPage({ searchParams }: PageProps) {
         </p>
 
         <div className="mt-4 flex flex-wrap gap-2">
-          {EXPORT_TYPES.map((type) => (
+          {canExport &&
+            EXPORT_TYPES.map((type) => (
             <Button key={type} asChild variant="outline" size="sm">
               <a href={`/admin/reports/export?type=${type}&${rangeQuery}`}>
                 {EXPORT_LABELS[type]}

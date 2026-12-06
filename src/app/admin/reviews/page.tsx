@@ -5,7 +5,7 @@ import { MessageSquare, Search, Star } from "lucide-react"
 import { Button, Input, Select } from "@/components/ui"
 import { EmptyState, PageHeader, Pagination } from "@/components/admin/ui"
 
-import { requirePermission } from "@/app/feature/auth/auth"
+import { hasPermission, requirePermission } from "@/app/feature/auth/auth"
 import { assertModuleEnabled } from "@/app/feature/module/guard"
 import ReviewRowActions from "@/app/feature/review/components/ReviewRowActions"
 import {
@@ -47,7 +47,10 @@ const statusMeta: Record<
 }
 
 export default async function AdminReviewsPage({ searchParams }: PageProps) {
-  await requirePermission("reviews.view")
+  const user = await requirePermission("reviews.view")
+  /* Moderation and deletion are separate permissions, so are their controls. */
+  const canModerate = hasPermission(user, "reviews.update")
+  const canDelete = hasPermission(user, "reviews.delete")
   await assertModuleEnabled("reviews")
 
   const params = await searchParams
@@ -208,7 +211,14 @@ export default async function AdminReviewsPage({ searchParams }: PageProps) {
                 )}
 
                 <div className="mt-4 border-t border-border pt-4">
-                  <ReviewRowActions id={item.id} status={item.status} />
+                  {(canModerate || canDelete) && (
+                    <ReviewRowActions
+                      id={item.id}
+                      status={item.status}
+                      canModerate={canModerate}
+                      canDelete={canDelete}
+                    />
+                  )}
                 </div>
               </article>
             )

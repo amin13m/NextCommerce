@@ -8,7 +8,7 @@ import {
 import { Button } from "@/components/ui"
 
 import { EmptyState, PageHeader } from "@/components/admin/ui"
-import { requirePermission } from "@/app/feature/auth/auth"
+import { hasPermission, requirePermission } from "@/app/feature/auth/auth"
 import DeleteCategoryButton from "@/app/feature/category/components/DeleteCategoryButton"
 
 import { getAdminCategoriesService } from "@/app/feature/category/service"
@@ -81,7 +81,10 @@ function orderCategories(
 }
 
 export default async function AdminCategoriesPage() {
-  await requirePermission("categories.view")
+  const user = await requirePermission("categories.view")
+  const canCreate = hasPermission(user, "categories.create")
+  const canUpdate = hasPermission(user, "categories.update")
+  const canDelete = hasPermission(user, "categories.delete")
 
   const categories = await getAdminCategoriesService()
   const ordered = orderCategories(categories)
@@ -98,12 +101,14 @@ export default async function AdminCategoriesPage() {
           activeCount
         )} فعال`}
         actions={
-          <Button asChild>
-            <Link href="/admin/categories/new">
-              <Plus size={16} />
-              دسته‌بندی جدید
-            </Link>
-          </Button>
+          canCreate ? (
+            <Button asChild>
+              <Link href="/admin/categories/new">
+                <Plus size={16} />
+                دسته‌بندی جدید
+              </Link>
+            </Button>
+          ) : null
         }
       />
 
@@ -113,9 +118,11 @@ export default async function AdminCategoriesPage() {
           title="دسته‌بندی‌ای وجود ندارد"
           description="برای سازمان‌دهی محصولات، اولین دسته‌بندی را ایجاد کنید."
           action={
-            <Button asChild>
-              <Link href="/admin/categories/new">ایجاد دسته‌بندی</Link>
-            </Button>
+            canCreate ? (
+              <Button asChild>
+                <Link href="/admin/categories/new">ایجاد دسته‌بندی</Link>
+              </Button>
+            ) : null
           }
         />
       ) : (
@@ -187,18 +194,22 @@ export default async function AdminCategoriesPage() {
 
                     <td className="px-5 py-4">
                       <div className="flex items-start gap-2">
-                        <Link
-                          href={`/admin/categories/${category.id}/edit`}
-                          className="rounded-lg py-1 text-xs font-bold text-primary hover:text-primary-hover"
-                        >
-                          ویرایش
-                        </Link>
+                        {canUpdate && (
+                          <Link
+                            href={`/admin/categories/${category.id}/edit`}
+                            className="rounded-lg py-1 text-xs font-bold text-primary hover:text-primary-hover"
+                          >
+                            ویرایش
+                          </Link>
+                        )}
 
-                        <DeleteCategoryButton
-                          id={category.id}
-                          name={category.name}
-                          disabled={category.hasChildren}
-                        />
+                        {canDelete && (
+                          <DeleteCategoryButton
+                            id={category.id}
+                            name={category.name}
+                            disabled={category.hasChildren}
+                          />
+                        )}
                       </div>
                     </td>
                   </tr>

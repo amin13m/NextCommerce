@@ -4,7 +4,7 @@ import { notFound } from "next/navigation"
 import { ArrowRight, History } from "lucide-react"
 
 import { PageHeader } from "@/components/admin/ui"
-import { requirePermission } from "@/app/feature/auth/auth"
+import { hasPermission, requirePermission } from "@/app/feature/auth/auth"
 import InventoryAdjustForm from "@/app/feature/inventory/components/InventoryAdjustForm"
 
 import { getInventoryHistory } from "@/app/feature/inventory/service"
@@ -31,7 +31,8 @@ export default async function InventoryHistoryPage({
 }: {
   params: Promise<{ id: string }>
 }) {
-  await requirePermission("inventory.view")
+  const actor = await requirePermission("inventory.view")
+  const canAdjust = hasPermission(actor, "inventory.adjust")
 
   const { id } = await params
   const productId = Number(id)
@@ -81,10 +82,16 @@ export default async function InventoryHistoryPage({
               تنظیم سریع
             </p>
 
-            <InventoryAdjustForm
-              productId={product.id}
-              currentStock={product.stock}
-            />
+            {canAdjust ? (
+              <InventoryAdjustForm
+                productId={product.id}
+                currentStock={product.stock}
+              />
+            ) : (
+              <p className="text-[11px] leading-6 text-muted-foreground">
+                برای تنظیم موجودی به دسترسی مربوطه نیاز دارید.
+              </p>
+            )}
           </div>
         </section>
 

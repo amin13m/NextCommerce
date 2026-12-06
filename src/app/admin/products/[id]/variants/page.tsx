@@ -4,7 +4,7 @@ import { notFound } from "next/navigation"
 import { ArrowRight } from "lucide-react"
 
 import { PageHeader } from "@/components/admin/ui"
-import { requirePermission } from "@/app/feature/auth/auth"
+import { hasPermission, requirePermission } from "@/app/feature/auth/auth"
 import { getAdminProductDetail } from "@/app/feature/product/service"
 import { getProductVariants } from "@/app/feature/product/variants-service"
 import { VariantManager } from "@/app/feature/product/components/VariantsManager"
@@ -16,7 +16,12 @@ export default async function ProductVariantsPage({
 }: {
   params: Promise<{ id: string }>
 }) {
-  await requirePermission("products.update")
+  const user = await requirePermission("products.update")
+
+  /* Stock changes need an inventory permission on top of products.update. */
+  const canManageStock =
+    hasPermission(user, "inventory.adjust") ||
+    hasPermission(user, "inventory.receive")
 
   const { id } = await params
   const productId = Number(id)
@@ -49,6 +54,7 @@ export default async function ProductVariantsPage({
       <VariantManager
         productId={product.id}
         productSku={product.sku}
+        canManageStock={canManageStock}
         variants={variants.map((variant) => ({
           id: variant.id,
           productId: variant.productId ?? product.id,

@@ -36,6 +36,7 @@ import {
 } from "lucide-react"
 
 import { UserLogout } from "@/app/feature/auth/actions/logout"
+import { useAccess } from "@/app/feature/auth/components/PermissionProvider"
 
 const navigation = [
   {
@@ -57,7 +58,7 @@ const navigation = [
       },
       {
         label: "وظایف",
-        href: "/admin/tasks",
+        href: "/admin/tasks?status=open",
         icon: ClipboardList,
         badgeKey: "tasks" as const,
         permission: "tasks.view",
@@ -183,6 +184,13 @@ const navigation = [
         module: "reviews",
       },
       {
+        label: "پرسش و پاسخ",
+        href: "/admin/questions",
+        icon: MessageSquare,
+        permission: "questions.view",
+        module: "questions",
+      },
+      {
         label: "محتوا و بنرها",
         href: "/admin/content",
         icon: LayoutTemplate,
@@ -287,9 +295,8 @@ export  function AdminSidebar({
     tasks: openTasks,
   }
 
-  function canAccess(permission: string) {
-    return user.isSuperAdmin || user.permissions.includes(permission)
-  }
+  /* One permission implementation for every client control (see useAccess). */
+  const access = useAccess()
 
   function isModuleAvailable(moduleId: string | undefined) {
     if (!moduleId) return true
@@ -301,7 +308,7 @@ export  function AdminSidebar({
       ...group,
       items: group.items.filter(
         (item) =>
-          canAccess(item.permission) &&
+          access.hasPermission(item.permission) &&
           isModuleAvailable("module" in item ? item.module : undefined)
       ),
     }))

@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 
+import { PermissionProvider } from "@/app/feature/auth/components/PermissionProvider"
+
 import { AdminHeader } from "./AdminHeader"
 import { AdminSidebar } from "./AdminSidebar"
 
@@ -33,7 +35,22 @@ interface Props {
   }
 }
 
-export default function AdminShell({
+export default function AdminShell(props: Props) {
+  /*
+   * The server-resolved permission matrix is scoped to the admin shell, so
+   * every client control inside it reads the same source of truth.
+   */
+  return (
+    <PermissionProvider
+      permissions={props.user.permissions}
+      isSuperAdmin={props.user.isSuperAdmin}
+    >
+      <AdminShellContent {...props} />
+    </PermissionProvider>
+  )
+}
+
+function AdminShellContent({
   children,
   pendingOrders,
   lowStockCount,

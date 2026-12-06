@@ -4,7 +4,7 @@ import { ArrowRight, Mail, MessageSquare, Phone } from "lucide-react"
 
 import { PageHeader } from "@/components/admin/ui"
 
-import { requirePermission } from "@/app/feature/auth/auth"
+import { hasPermission, requirePermission } from "@/app/feature/auth/auth"
 import { assertModuleEnabled } from "@/app/feature/module/guard"
 import MessageMetaControls from "@/app/feature/message/components/MessageMetaControls"
 import MessageReplyForm from "@/app/feature/message/components/MessageReplyForm"
@@ -21,7 +21,8 @@ interface PageProps {
 }
 
 export default async function AdminMessageDetailPage({ params }: PageProps) {
-  await requirePermission("messages.view")
+  const user = await requirePermission("messages.view")
+  const canManage = hasPermission(user, "messages.manage")
   await assertModuleEnabled("messages")
 
   const { id } = await params
@@ -104,25 +105,29 @@ export default async function AdminMessageDetailPage({ params }: PageProps) {
               ))}
             </ol>
 
-            <div className="mt-5 border-t border-border pt-4">
-              <MessageReplyForm id={message.id} />
-            </div>
+            {canManage && (
+              <div className="mt-5 border-t border-border pt-4">
+                <MessageReplyForm id={message.id} />
+              </div>
+            )}
           </section>
         </div>
 
-        <aside className="space-y-6">
-          <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-            <h2 className="font-bold text-foreground">مدیریت پیام</h2>
-            <div className="mt-4">
-              <MessageMetaControls
-                id={message.id}
-                status={message.status}
-                assignedTo={message.assignedTo}
-                assignees={assignees}
-              />
-            </div>
-          </section>
-        </aside>
+        {canManage && (
+          <aside className="space-y-6">
+            <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+              <h2 className="font-bold text-foreground">مدیریت پیام</h2>
+              <div className="mt-4">
+                <MessageMetaControls
+                  id={message.id}
+                  status={message.status}
+                  assignedTo={message.assignedTo}
+                  assignees={assignees}
+                />
+              </div>
+            </section>
+          </aside>
+        )}
       </div>
     </div>
   )

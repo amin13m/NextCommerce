@@ -6,7 +6,7 @@ import { ImageIcon, Search } from "lucide-react"
 import { Button, Input, Select } from "@/components/ui"
 import { EmptyState, PageHeader, Pagination } from "@/components/admin/ui"
 
-import { requirePermission } from "@/app/feature/auth/auth"
+import { hasPermission, requirePermission } from "@/app/feature/auth/auth"
 import { assertModuleEnabled } from "@/app/feature/module/guard"
 import {
   CleanupOrphansButton,
@@ -42,7 +42,9 @@ const TYPE_LABELS: Record<string, string> = {
 }
 
 export default async function AdminMediaPage({ searchParams }: PageProps) {
-  await requirePermission("media.view")
+  const user = await requirePermission("media.view")
+  const canUpload = hasPermission(user, "media.upload")
+  const canDelete = hasPermission(user, "media.delete")
   await assertModuleEnabled("media")
 
   const params = await searchParams
@@ -66,11 +68,13 @@ export default async function AdminMediaPage({ searchParams }: PageProps) {
           result.counts.used
         )} در استفاده و ${formatNumber(result.counts.orphan)} بدون استفاده.`}
         actions={
-          <CleanupOrphansButton orphanCount={result.counts.orphan} />
+          canDelete ? (
+            <CleanupOrphansButton orphanCount={result.counts.orphan} />
+          ) : null
         }
       />
 
-      <MediaUploadForm />
+      {canUpload && <MediaUploadForm />}
 
       <form
         method="get"
@@ -184,10 +188,12 @@ export default async function AdminMediaPage({ searchParams }: PageProps) {
                     </span>
                   </div>
 
-                  <MediaDeleteButton
-                    id={item.id}
-                    usageCount={item.usageCount}
-                  />
+                  {canDelete && (
+                    <MediaDeleteButton
+                      id={item.id}
+                      usageCount={item.usageCount}
+                    />
+                  )}
                 </div>
               </article>
             ))}

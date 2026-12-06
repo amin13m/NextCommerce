@@ -15,9 +15,10 @@ import {
 } from "lucide-react"
 
 import { PageHeader } from "@/components/admin/ui"
-import { requirePermission } from "@/app/feature/auth/auth"
+import { hasAnyPermission, hasPermission, requirePermission } from "@/app/feature/auth/auth"
 
 import { getAdminOrderDetail } from "@/app/feature/order/service"
+import { permittedOrderTransitions } from "@/app/feature/order/permissions"
 import { ORDER_STATUS_META } from "@/app/feature/order/types"
 import AdminOrderTimeline from "@/app/feature/order/components/AdminOrderTimeline"
 import OrderStatusForm from "@/app/feature/order/components/OrderStatusForm"
@@ -72,7 +73,7 @@ export default async function AdminOrderDetailPage({
 }: {
   params: Promise<{ id: string }>
 }) {
-  await requirePermission("orders.view")
+  const user = await requirePermission("orders.view")
 
   const { id } = await params
   const orderId = Number(id)
@@ -96,7 +97,19 @@ export default async function AdminOrderDetailPage({
       ? "پرداخت در محل"
       : "پرداخت آنلاین"
 
+  const canViewFulfillment = hasPermission(user, "fulfillment.view")
+
+  /*
+   * Only offer transitions the actor may actually record. The requirement is
+   * the same one the server action enforces (`orderStatusRequirement`).
+   */
+  const statusTransitions = permittedOrderTransitions(
+    order.allowedTransitions,
+    (permissions) => hasAnyPermission(user, permissions)
+  )
+
   const canCollectCod =
+    hasPermission(user, "payments.collect") &&
     order.paymentMethod === "cod" &&
     !!order.codPayment &&
     (order.status === "shipped" || order.status === "delivered") &&
@@ -109,13 +122,15 @@ export default async function AdminOrderDetailPage({
         description={`ثبت شده در ${formatJalaliDateTime(order.createdAt)}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href={`/admin/fulfillment?status=all&search=${order.id}`}
-              className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-xs font-bold text-foreground transition-colors hover:border-border-strong hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
-            >
-              <PackageCheck size={15} />
-              آماده‌سازی سفارش
-            </Link>
+            {canViewFulfillment && (
+              <Link
+                href={`/admin/fulfillment?status=all&search=${order.id}`}
+                className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-xs font-bold text-foreground transition-colors hover:border-border-strong hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+              >
+                <PackageCheck size={15} />
+                آماده‌سازی سفارش
+              </Link>
+            )}
 
             <Link
               href="/admin/orders"
@@ -129,7 +144,7 @@ export default async function AdminOrderDetailPage({
       />
 
       <AdminOrderTimeline
-        order={order}
+        order={{ ...order, allowedTransitions: statusTransitions }}
         canCollectCod={canCollectCod}
       />
 
@@ -556,21 +571,23 @@ export default async function AdminOrderDetailPage({
             </div>
           </section>
 
-          <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-            <h2 className="font-bold text-foreground">تغییر وضعیت</h2>
+          {statusTransitions.length > 0 && (
+            <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+              <h2 className="font-bold text-foreground">تغییر وضعیت</h2>
 
-            <p className="mt-1 text-xs text-muted-foreground">
-              فقط گذارهای مجاز در چرخه سفارش قابل انتخاب است. سفارش آنلاین
-              پرداخت‌نشده را ابتدا باید از درگاه تکمیل یا لغو کرد.
-            </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                فقط گذارهای مجاز در چرخه سفارش قابل انتخاب است. سفارش آنلاین
+                پرداخت‌نشده را ابتدا باید از درگاه تکمیل یا لغو کرد.
+              </p>
 
-            <div className="mt-5">
-              <OrderStatusForm
-                orderId={order.id}
-                allowedTransitions={order.allowedTransitions}
-              />
-            </div>
-          </section>
+              <div className="mt-5">
+                <OrderStatusForm
+                  orderId={order.id}
+                  allowedTransitions={statusTransitions}
+                />
+              </div>
+            </section>
+          )}
 
         </div>
       </div>

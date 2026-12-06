@@ -5,7 +5,7 @@ import { Hash, Search } from "lucide-react"
 import { Button, Input } from "@/components/ui"
 import { EmptyState, PageHeader, Pagination } from "@/components/admin/ui"
 
-import { requirePermission } from "@/app/feature/auth/auth"
+import { hasPermission, requirePermission } from "@/app/feature/auth/auth"
 import { assertModuleEnabled } from "@/app/feature/module/guard"
 import TagRowActions from "@/app/feature/tag/components/TagRowActions"
 import {
@@ -25,7 +25,8 @@ function first(value: string | string[] | undefined): string | undefined {
 }
 
 export default async function AdminTagsPage({ searchParams }: PageProps) {
-  await requirePermission("tags.view")
+  const user = await requirePermission("tags.view")
+  const canManage = hasPermission(user, "tags.manage")
   await assertModuleEnabled("tags")
 
   const params = await searchParams
@@ -120,12 +121,14 @@ export default async function AdminTagsPage({ searchParams }: PageProps) {
                       {formatJalali(tag.createdAt)}
                     </td>
                     <td className="px-5 py-4">
-                      <TagRowActions
-                        id={tag.id}
-                        name={tag.name}
-                        usageCount={tag.usageCount}
-                        others={allTags.filter((item) => item.id !== tag.id)}
-                      />
+                      {canManage && (
+                        <TagRowActions
+                          id={tag.id}
+                          name={tag.name}
+                          usageCount={tag.usageCount}
+                          others={allTags.filter((item) => item.id !== tag.id)}
+                        />
+                      )}
                     </td>
                   </tr>
                 ))}

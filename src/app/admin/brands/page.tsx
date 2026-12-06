@@ -6,7 +6,7 @@ import { Award, Plus, Search } from "lucide-react"
 import { Button, Input } from "@/components/ui"
 import { EmptyState, PageHeader, Pagination } from "@/components/admin/ui"
 
-import { requirePermission } from "@/app/feature/auth/auth"
+import { hasPermission, requirePermission } from "@/app/feature/auth/auth"
 import { assertModuleEnabled } from "@/app/feature/module/guard"
 import BrandAdminRowActions from "@/app/feature/brand/components/BrandAdminRowActions"
 import { getAdminBrands } from "@/app/feature/brand/admin-service"
@@ -23,7 +23,10 @@ function first(value: string | string[] | undefined): string | undefined {
 }
 
 export default async function AdminBrandsPage({ searchParams }: PageProps) {
-  await requirePermission("brands.view")
+  const user = await requirePermission("brands.view")
+  const canCreate = hasPermission(user, "brands.create")
+  const canUpdate = hasPermission(user, "brands.update")
+  const canDelete = hasPermission(user, "brands.delete")
   await assertModuleEnabled("brands")
 
   const params = await searchParams
@@ -41,12 +44,14 @@ export default async function AdminBrandsPage({ searchParams }: PageProps) {
         title="برندها"
         description={`${formatNumber(result.total)} برند ثبت شده است.`}
         actions={
-          <Button asChild>
-            <Link href="/admin/brands/new">
-              <Plus size={16} />
-              برند جدید
-            </Link>
-          </Button>
+          canCreate ? (
+            <Button asChild>
+              <Link href="/admin/brands/new">
+                <Plus size={16} />
+                برند جدید
+              </Link>
+            </Button>
+          ) : null
         }
       />
 
@@ -86,9 +91,11 @@ export default async function AdminBrandsPage({ searchParams }: PageProps) {
           title="برندی یافت نشد"
           description="یک برند جدید ایجاد کنید و سپس محصولات را به آن متصل کنید."
           action={
-            <Button asChild>
-              <Link href="/admin/brands/new">ایجاد برند</Link>
-            </Button>
+            canCreate ? (
+              <Button asChild>
+                <Link href="/admin/brands/new">ایجاد برند</Link>
+              </Button>
+            ) : null
           }
         />
       ) : (
@@ -169,18 +176,24 @@ export default async function AdminBrandsPage({ searchParams }: PageProps) {
                         >
                           جزئیات
                         </Link>
-                        <Link
-                          href={`/admin/brands/${brand.id}/edit`}
-                          className="rounded-lg px-2 py-1 font-bold text-foreground hover:bg-muted"
-                        >
-                          ویرایش
-                        </Link>
-                        <BrandAdminRowActions
-                          id={brand.id}
-                          name={brand.name}
-                          isActive={brand.isActive}
-                          productCount={brand.productCount}
-                        />
+                        {canUpdate && (
+                          <Link
+                            href={`/admin/brands/${brand.id}/edit`}
+                            className="rounded-lg px-2 py-1 font-bold text-foreground hover:bg-muted"
+                          >
+                            ویرایش
+                          </Link>
+                        )}
+                        {(canUpdate || canDelete) && (
+                          <BrandAdminRowActions
+                            id={brand.id}
+                            name={brand.name}
+                            isActive={brand.isActive}
+                            productCount={brand.productCount}
+                            canUpdate={canUpdate}
+                            canDelete={canDelete}
+                          />
+                        )}
                       </div>
                     </td>
                   </tr>

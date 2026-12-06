@@ -6,7 +6,7 @@ import { ImageIcon, Plus } from "lucide-react"
 import { Button } from "@/components/ui"
 import { EmptyState, PageHeader } from "@/components/admin/ui"
 
-import { requirePermission } from "@/app/feature/auth/auth"
+import { hasPermission, requirePermission } from "@/app/feature/auth/auth"
 import { assertModuleEnabled } from "@/app/feature/module/guard"
 import BannerRowActions from "@/app/feature/banner/components/BannerRowActions"
 import { getAdminBanners } from "@/app/feature/banner/service"
@@ -20,7 +20,8 @@ const PLACEMENT_LABELS: Record<string, string> = {
 }
 
 export default async function AdminContentPage() {
-  await requirePermission("content.view")
+  const user = await requirePermission("content.view")
+  const canManage = hasPermission(user, "content.manage")
   await assertModuleEnabled("content")
 
   const result = await getAdminBanners()
@@ -31,12 +32,14 @@ export default async function AdminContentPage() {
         title="محتوا و بنرها"
         description={`${formatNumber(result.total)} بنر ثبت شده است. بنر فعال هر جایگاه در صفحه اصلی نمایش داده می‌شود.`}
         actions={
-          <Button asChild>
-            <Link href="/admin/content/new">
-              <Plus size={16} />
-              بنر جدید
-            </Link>
-          </Button>
+          canManage ? (
+            <Button asChild>
+              <Link href="/admin/content/new">
+                <Plus size={16} />
+                بنر جدید
+              </Link>
+            </Button>
+          ) : null
         }
       />
 
@@ -46,9 +49,11 @@ export default async function AdminContentPage() {
           title="بنری ثبت نشده است"
           description="با ایجاد بنر، محتوای هدر یا بخش تبلیغاتی صفحه اصلی را مدیریت کنید."
           action={
-            <Button asChild>
-              <Link href="/admin/content/new">ایجاد بنر</Link>
-            </Button>
+            canManage ? (
+              <Button asChild>
+                <Link href="/admin/content/new">ایجاد بنر</Link>
+              </Button>
+            ) : null
           }
         />
       ) : (
@@ -105,17 +110,21 @@ export default async function AdminContentPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-                  <Link
-                    href={`/admin/content/${banner.id}/edit`}
-                    className="rounded-lg px-2 py-1 text-xs font-bold text-primary hover:text-primary-hover"
-                  >
-                    ویرایش
-                  </Link>
-                  <BannerRowActions
-                    id={banner.id}
-                    title={banner.title}
-                    isActive={banner.isActive}
-                  />
+                  {canManage && (
+                    <>
+                      <Link
+                        href={`/admin/content/${banner.id}/edit`}
+                        className="rounded-lg px-2 py-1 text-xs font-bold text-primary hover:text-primary-hover"
+                      >
+                        ویرایش
+                      </Link>
+                      <BannerRowActions
+                        id={banner.id}
+                        title={banner.title}
+                        isActive={banner.isActive}
+                      />
+                    </>
+                  )}
                 </div>
               </div>
             </article>

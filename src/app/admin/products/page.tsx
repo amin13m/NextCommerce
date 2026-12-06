@@ -14,7 +14,7 @@ import {
 } from "@/components/ui"
 
 import { EmptyState, PageHeader, Pagination } from "@/components/admin/ui"
-import { requirePermission } from "@/app/feature/auth/auth"
+import { hasPermission, requirePermission } from "@/app/feature/auth/auth"
 import ProductRowActions from "@/app/feature/product/components/ProductRowActions"
 
 import { getAdminProducts } from "@/app/feature/product/service"
@@ -85,7 +85,10 @@ function StockBadge({ item }: { item: AdminProductListItem }) {
 export default async function AdminProductsPage({
   searchParams,
 }: PageProps) {
-  await requirePermission("products.view")
+  const user = await requirePermission("products.view")
+  const canCreate = hasPermission(user, "products.create")
+  const canUpdate = hasPermission(user, "products.update")
+  const canDelete = hasPermission(user, "products.delete")
 
   const params = await searchParams
 
@@ -121,12 +124,14 @@ export default async function AdminProductsPage({
         title="محصولات"
         description={`${formatNumber(result.total)} محصول در فهرست قرار دارد.`}
         actions={
-          <Button asChild>
-            <Link href="/admin/products/new">
-              <Plus size={16} />
-              محصول جدید
-            </Link>
-          </Button>
+          canCreate ? (
+            <Button asChild>
+              <Link href="/admin/products/new">
+                <Plus size={16} />
+                محصول جدید
+              </Link>
+            </Button>
+          ) : null
         }
       />
 
@@ -213,9 +218,11 @@ export default async function AdminProductsPage({
           title="محصولی یافت نشد"
           description="با فیلترهای انتخاب‌شده محصولی وجود ندارد. فیلترها را تغییر دهید یا محصول جدید ایجاد کنید."
           action={
-            <Button asChild>
-              <Link href="/admin/products/new">ایجاد محصول</Link>
-            </Button>
+            canCreate ? (
+              <Button asChild>
+                <Link href="/admin/products/new">ایجاد محصول</Link>
+              </Button>
+            ) : null
           }
         />
       ) : (
@@ -318,18 +325,24 @@ export default async function AdminProductsPage({
 
                       <td className="px-5 py-4">
                         <div className="space-y-2">
-                          <Link
-                            href={`/admin/products/${item.id}/edit`}
-                            className="inline-block rounded-lg text-xs font-bold text-primary hover:text-primary-hover"
-                          >
-                            ویرایش
-                          </Link>
+                          {canUpdate && (
+                            <Link
+                              href={`/admin/products/${item.id}/edit`}
+                              className="inline-block rounded-lg text-xs font-bold text-primary hover:text-primary-hover"
+                            >
+                              ویرایش
+                            </Link>
+                          )}
 
-                          <ProductRowActions
-                            id={item.id}
-                            name={item.name}
-                            status={item.status}
-                          />
+                          {(canUpdate || canDelete) && (
+                            <ProductRowActions
+                              id={item.id}
+                              name={item.name}
+                              status={item.status}
+                              canUpdate={canUpdate}
+                              canDelete={canDelete}
+                            />
+                          )}
                         </div>
                       </td>
                     </tr>

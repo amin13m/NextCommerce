@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache"
 
 import { requireAnyPermission } from "@/app/feature/auth/auth"
 
+import { orderStatusRequirement } from "../permissions"
 import { updateOrderStatusSchema } from "../schema"
 import {
   updateOrderStatusService,
@@ -16,20 +17,13 @@ export async function updateOrderStatusAction(
 ): Promise<OrderMutationResult> {
   const requestedStatus = String(formData.get("status") ?? "")
 
-  /**
-   * Physical shipping transitions are covered by the shipping permission.
-   * Other workflow transitions require order processing access.
+  /*
+   * The requirement comes from the shared table the admin UI also renders
+   * from, so an offered transition is always an accepted transition.
    */
-  const admin =
-    requestedStatus === "shipped" || requestedStatus === "delivered"
-      ? await requireAnyPermission([
-          "shipping.update_status",
-          "orders.process",
-        ])
-      : await requireAnyPermission([
-          "orders.process",
-          "orders.approve",
-        ])
+  const admin = await requireAnyPermission([
+    ...orderStatusRequirement(requestedStatus),
+  ])
 
   const parsed = updateOrderStatusSchema.safeParse({
     orderId: formData.get("orderId"),

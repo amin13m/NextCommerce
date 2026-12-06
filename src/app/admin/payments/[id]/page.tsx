@@ -4,7 +4,7 @@ import { ArrowRight, History, ReceiptText, ShieldAlert } from "lucide-react"
 
 import { PageHeader } from "@/components/admin/ui"
 import { Card, CardContent } from "@/components/ui"
-import { requirePermission } from "@/app/feature/auth/auth"
+import { hasPermission, requirePermission } from "@/app/feature/auth/auth"
 
 import RefundPaymentButton from "@/app/feature/payment/components/RefundPaymentButton"
 import CollectCodPaymentButton from "@/app/feature/payment/components/CollectCodPaymentButton"
@@ -41,7 +41,9 @@ export default async function AdminPaymentDetailPage({
 }: {
   params: Promise<{ id: string }>
 }) {
-  await requirePermission("payments.view")
+  const user = await requirePermission("payments.view")
+  const canRefund = hasPermission(user, "payments.refund")
+  const canCollect = hasPermission(user, "payments.collect")
 
   const { id } = await params
   const paymentId = Number(id)
@@ -234,13 +236,16 @@ export default async function AdminPaymentDetailPage({
               )}
             </dl>
 
-            {payment.status === "success" && payment.gateway !== "cod" && (
+            {canRefund &&
+              payment.status === "success" &&
+              payment.gateway !== "cod" && (
               <div className="border-t border-border pt-4">
                 <RefundPaymentButton paymentId={payment.id} />
               </div>
             )}
 
-            {payment.gateway === "cod" &&
+            {canCollect &&
+              payment.gateway === "cod" &&
               payment.status === "pending" &&
               payment.orderStatus === "delivered" && (
                 <div className="border-t border-border pt-4">

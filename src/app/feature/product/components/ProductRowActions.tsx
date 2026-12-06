@@ -9,14 +9,23 @@ import { deleteProductAction } from "../actions/delete-product"
 import { updateProductStatusAction } from "../actions/update-status"
 import type { AdminProductStatus } from "../types"
 
+/**
+ * Row actions are gated per permission: `products.update` for status changes,
+ * `products.delete` for removal. Callers pass the server-resolved matrix flags;
+ * the server action still re-checks them.
+ */
 export default function ProductRowActions({
   id,
   name,
   status,
+  canUpdate,
+  canDelete,
 }: {
   id: number
   name: string
   status: AdminProductStatus
+  canUpdate: boolean
+  canDelete: boolean
 }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
@@ -60,9 +69,11 @@ export default function ProductRowActions({
     })
   }
 
+  if (!canUpdate && !canDelete) return null
+
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      {status !== "active" && (
+      {canUpdate && status !== "active" && (
         <Button
           type="button"
           variant="ghost"
@@ -74,7 +85,7 @@ export default function ProductRowActions({
         </Button>
       )}
 
-      {status === "active" && (
+      {canUpdate && status === "active" && (
         <Button
           type="button"
           variant="ghost"
@@ -86,16 +97,18 @@ export default function ProductRowActions({
         </Button>
       )}
 
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        disabled={isPending}
-        onClick={remove}
-        className="text-danger-strong hover:bg-danger-soft"
-      >
-        حذف
-      </Button>
+      {canDelete && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={isPending}
+          onClick={remove}
+          className="text-danger-strong hover:bg-danger-soft"
+        >
+          حذف
+        </Button>
+      )}
 
       {error && (
         <span className="w-full text-[10px] font-semibold text-danger-strong">

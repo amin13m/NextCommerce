@@ -4,7 +4,7 @@ import { MapPin, PackageSearch, Truck } from "lucide-react"
 
 import { Input, Select } from "@/components/ui"
 import { EmptyState, PageHeader, Pagination } from "@/components/admin/ui"
-import { requirePermission } from "@/app/feature/auth/auth"
+import { hasPermission, requirePermission } from "@/app/feature/auth/auth"
 import { getCourierShipments } from "@/app/feature/fulfillment/service"
 import { FULFILLMENT_STATUS_META } from "@/app/feature/fulfillment/types"
 import { CourierQuickAction } from "@/app/feature/fulfillment/components/CourierControls"
@@ -24,6 +24,7 @@ export default async function CourierDashboardPage({
   searchParams,
 }: PageProps) {
   const user = await requirePermission("courier.view")
+  const canUpdate = hasPermission(user, "courier.update")
 
   const params = await searchParams
   const status = first(params.status) ?? "all"
@@ -134,7 +135,7 @@ export default async function CourierDashboardPage({
                     جزئیات
                   </Link>
 
-                  {item.status === "courier_assigned" && (
+                  {canUpdate && item.status === "courier_assigned" && (
                     <CourierQuickAction
                       fulfillmentId={item.id}
                       status="picked_up"
@@ -142,7 +143,7 @@ export default async function CourierDashboardPage({
                     />
                   )}
 
-                  {item.status === "picked_up" && (
+                  {canUpdate && item.status === "picked_up" && (
                     <CourierQuickAction
                       fulfillmentId={item.id}
                       status="out_for_delivery"

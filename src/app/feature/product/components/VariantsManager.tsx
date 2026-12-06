@@ -143,7 +143,13 @@ export function VariantCreateForm({
   )
 }
 
-export function VariantCard({ variant }: { variant: AdminVariant }) {
+export function VariantCard({
+  variant,
+  canManageStock,
+}: {
+  variant: AdminVariant
+  canManageStock: boolean
+}) {
   const [editing, setEditing] = useState(false)
   const save = useVariantAction(saveVariantAction)
   const toggle = useVariantAction(toggleVariantAction)
@@ -303,6 +309,7 @@ export function VariantCard({ variant }: { variant: AdminVariant }) {
         </form>
       )}
 
+      {canManageStock && (
       <form
         action={stock.formAction}
         className="mt-4 space-y-3 border-t border-border pt-4"
@@ -350,6 +357,7 @@ export function VariantCard({ variant }: { variant: AdminVariant }) {
           </Button>
         </div>
       </form>
+      )}
     </article>
   )
 }
@@ -358,10 +366,12 @@ export function VariantManager({
   productId,
   productSku,
   variants,
+  canManageStock,
 }: {
   productId: number
   productSku: string
   variants: AdminVariant[]
+  canManageStock: boolean
 }) {
   return (
     <div className="space-y-6">
@@ -389,7 +399,11 @@ export function VariantManager({
           </p>
         ) : (
           variants.map((variant) => (
-            <VariantCard key={variant.id} variant={variant} />
+            <VariantCard
+              key={variant.id}
+              variant={variant}
+              canManageStock={canManageStock}
+            />
           ))
         )}
       </section>
