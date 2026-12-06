@@ -78,6 +78,20 @@
       "when": 1796453242782,
       "tag": "0010_public_thunderbolt_ross",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1796460805345,
+      "tag": "0011_bizarre_kronos",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1796464400000,
+      "tag": "0012_task_permissions",
+      "breakpoints": true
     }
   ]
 }

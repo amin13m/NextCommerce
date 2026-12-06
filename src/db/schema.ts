@@ -99,6 +99,16 @@ export const notifications = sqliteTable(
       onDelete: "cascade",
     }),
 
+    /**
+     * Separates staff operations from customer-facing events. Existing rows
+     * default to the admin stream so customer queries can never see them.
+     */
+    audience: text("audience", {
+      enum: ["admin", "customer"],
+    })
+      .notNull()
+      .default("admin"),
+
     type: text("type").notNull().default("system"),
 
     title: text("title").notNull(),
@@ -132,6 +142,7 @@ export const notifications = sqliteTable(
   (t) => ({
     userIdx: index("notifications_user_idx").on(t.userId),
     roleIdx: index("notifications_role_idx").on(t.roleId),
+    audienceIdx: index("notifications_audience_idx").on(t.audience),
     readIdx: index("notifications_read_idx").on(t.isRead),
     createdIdx: index("notifications_created_idx").on(t.createdAt),
     dedupeUnique: uniqueIndex("notifications_dedupe_unique").on(
@@ -473,6 +484,14 @@ export const reviews = sqliteTable(
       .notNull()
       .references(() => products.id),
 
+    /**
+     * The delivered order line that proves this customer may review the
+     * product. Kept nullable for legacy/seeded reviews.
+     */
+    orderItemId: integer("order_item_id").references(() => orderItems.id, {
+      onDelete: "set null",
+    }),
+
     rating: integer("rating").notNull(),
 
     comment: text("comment"),
@@ -500,6 +519,132 @@ export const reviews = sqliteTable(
     userIdx: index("reviews_user_idx").on(t.userId),
     statusIdx: index("reviews_status_idx").on(t.status),
     createdIdx: index("reviews_created_idx").on(t.createdAt),
+    orderItemIdx: index("reviews_order_item_idx").on(t.orderItemId),
+    userProductUnique: uniqueIndex("reviews_user_product_unique").on(
+      t.userId,
+      t.productId
+    ),
+  })
+)
+
+/* ================= REVIEW HISTORY ================= */
+
+/**
+ * Immutable snapshots of customer edits and moderation decisions. The review
+ * id is nullable so history survives a hard delete of the public row.
+ */
+export const reviewHistory = sqliteTable(
+  "review_history",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+
+    reviewId: integer("review_id").references(() => reviews.id, {
+      onDelete: "set null",
+    }),
+
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+
+    rating: integer("rating").notNull(),
+    comment: text("comment"),
+    status: text("status", {
+      enum: ["pending", "approved", "rejected"],
+    }).notNull(),
+
+    changeType: text("change_type", {
+      enum: ["created", "edited", "moderated", "deleted"],
+    }).notNull(),
+
+    changedBy: integer("changed_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => ({
+    reviewIdx: index("review_history_review_idx").on(t.reviewId),
+    userIdx: index("review_history_user_idx").on(t.userId),
+    productIdx: index("review_history_product_idx").on(t.productId),
+    createdIdx: index("review_history_created_idx").on(t.createdAt),
+  })
+)
+
+/* ================= PRODUCT QUESTIONS ================= */
+
+export const productQuestions = sqliteTable(
+  "product_questions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+
+    question: text("question").notNull(),
+
+    status: text("status", {
+      enum: ["pending", "answered", "closed"],
+    })
+      .notNull()
+      .default("pending"),
+
+    /** Latest answer; full answer history lives in product_question_answers. */
+    answer: text("answer"),
+    answeredBy: integer("answered_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    answeredAt: integer("answered_at", { mode: "timestamp" }),
+
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+    updatedAt: integer("updated_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => ({
+    productIdx: index("product_questions_product_idx").on(t.productId),
+    userIdx: index("product_questions_user_idx").on(t.userId),
+    statusIdx: index("product_questions_status_idx").on(t.status),
+    createdIdx: index("product_questions_created_idx").on(t.createdAt),
+  })
+)
+
+export const productQuestionAnswers = sqliteTable(
+  "product_question_answers",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+
+    questionId: integer("question_id")
+      .notNull()
+      .references(() => productQuestions.id, { onDelete: "cascade" }),
+
+    answer: text("answer").notNull(),
+
+    answeredBy: integer("answered_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => ({
+    questionIdx: index("product_question_answers_question_idx").on(
+      t.questionId
+    ),
+    createdIdx: index("product_question_answers_created_idx").on(t.createdAt),
   })
 )
 
