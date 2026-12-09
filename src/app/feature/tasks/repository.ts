@@ -1321,6 +1321,34 @@ const taskListSelect = {
 const priorityOrder = sql`CASE ${tasks.priority} WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END`
 
 /*
+ * Completed and cancelled work is terminal, so it always comes after every
+ * actionable task regardless of type, priority, or assignment.
+ */
+function taskCompletionOrder() {
+  return sql`CASE
+    WHEN ${inArray(tasks.status, ["completed", "cancelled"] as const)} THEN 1
+    ELSE 0
+  END`
+}
+
+/*
+ * Fulfillment work moves through a fixed workflow. Sorting by the latest stage
+ * first keeps tasks closest to completion at the top of the actionable list.
+ * Types outside the shipment/fulfillment flow share the final fallback rank.
+ */
+function workflowStageOrder() {
+  return sql`CASE ${tasks.type}
+    WHEN 'delivery_exception' THEN 0
+    WHEN 'delivery_failure' THEN 1
+    WHEN 'cod_collection' THEN 2
+    WHEN 'courier_delivery' THEN 3
+    WHEN 'courier_assignment' THEN 4
+    WHEN 'order_fulfillment' THEN 5
+    ELSE 6
+  END`
+}
+
+/*
  * Tiered list ordering, evaluated by SQLite before LIMIT/OFFSET:
  *   0 - open task assigned directly to the current user
  *   1 - any other open task the user can see
@@ -1365,6 +1393,8 @@ export async function getTasksRepository(
     .leftJoin(cancelledUser, eq(cancelledUser.id, tasks.cancelledBy))
     .where(where)
     .orderBy(
+      taskCompletionOrder(),
+      workflowStageOrder(),
       taskTierOrder(userId),
       priorityOrder,
       asc(tasks.dueDate),
