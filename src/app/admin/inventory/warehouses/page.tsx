@@ -16,7 +16,7 @@ export default async function WarehousesPage() {
   const canManage = hasPermission(user, "warehouses.manage")
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <PageHeader
         title="انبارها"
         description="مدیریت انبارهای فیزیکی، تعیین انبار پیش‌فرض و مشاهده موجودی تخصیص‌یافته هر انبار."
@@ -38,19 +38,19 @@ export default async function WarehousesPage() {
           description="برای شروع عملیات انبار حداقل یک انبار ایجاد کنید."
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4">
           {warehouses.map((warehouse) => (
             <article
               key={warehouse.id}
-              className="rounded-2xl border border-border bg-card p-5 shadow-sm"
+              className="min-w-0 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5"
             >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h2 className="flex items-center gap-2 font-bold text-foreground">
-                    <Building2 size={17} />
-                    {warehouse.name}
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <h2 className="flex items-start gap-2 font-bold leading-6 text-foreground">
+                    <Building2 size={17} className="mt-0.5 shrink-0" />
+                    <span className="break-words">{warehouse.name}</span>
                   </h2>
-                  <p className="mt-1 font-mono text-[11px] text-muted-foreground" dir="ltr">
+                  <p className="mt-1 break-all font-mono text-[11px] text-muted-foreground" dir="ltr">
                     {warehouse.code}
                   </p>
                 </div>
@@ -78,7 +78,7 @@ export default async function WarehousesPage() {
                 {warehouse.phone ? ` — ${warehouse.phone}` : ""}
               </p>
 
-              <div className="mt-3 grid grid-cols-2 gap-2 text-[11px]">
+              <div className="mt-3 grid grid-cols-2 gap-1.5 text-[11px] sm:gap-2">
                 <span className="rounded-lg bg-muted px-2 py-1.5 text-muted-foreground">
                   موجودی: {formatNumber(warehouse.stockUnits)} عدد
                 </span>
@@ -110,7 +110,7 @@ export default async function WarehousesPage() {
       )}
 
       {canManage && (
-        <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+        <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
           <h2 className="font-bold text-foreground">ایجاد انبار جدید</h2>
           <p className="mt-1 text-xs leading-6 text-muted-foreground">
             تنها یک انبار می‌تواند پیش‌فرض باشد. انتقال موجودی بین انبارها از

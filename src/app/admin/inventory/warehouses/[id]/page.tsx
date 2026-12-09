@@ -45,12 +45,12 @@ export default async function WarehouseStockPage({
   const canReceive = hasPermission(user, "inventory.receive")
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <PageHeader
         title={`موجودی ${warehouse.name}`}
         description={`کد ${warehouse.code} — ${formatNumber(
           warehouse.stockUnits
-        )} عدد در ${formatNumber(warehouse.productCount)} ردیف کالا.`}
+        )} عدد در ${formatNumber(warehouse.productCount)} محصول.`}
         actions={
           <Link
             href="/admin/inventory/warehouses"
@@ -69,9 +69,10 @@ export default async function WarehouseStockPage({
           description="با ثبت رسید کالا یا انتقال موجودی، این انبار موجودی خواهد داشت."
         />
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-right text-xs">
+        <div className="space-y-2 sm:space-y-3">
+          <div className="hidden overflow-hidden rounded-2xl border border-border bg-card shadow-sm lg:block">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[720px] text-right text-xs">
               <thead>
                 <tr className="bg-muted/70 text-muted-foreground">
                   <th className="px-4 py-3 font-semibold">محصول</th>
@@ -101,13 +102,45 @@ export default async function WarehouseStockPage({
                   </tr>
                 ))}
               </tbody>
-            </table>
+              </table>
+            </div>
+          </div>
+
+          <div className="space-y-2 lg:hidden">
+            {stock.map((row) => (
+              <article
+                key={`${row.productId}:${row.variantId ?? "base"}`}
+                className="rounded-2xl border border-border bg-card p-3 shadow-sm"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="break-words text-sm font-bold leading-6 text-foreground">
+                      {row.productName}
+                    </p>
+                    <p
+                      className="mt-0.5 break-all font-mono text-[10px] text-muted-foreground"
+                      dir="ltr"
+                    >
+                      {row.productSku}
+                    </p>
+                  </div>
+
+                  <span className="shrink-0 rounded-lg bg-muted px-2 py-1 text-[11px] font-bold text-foreground">
+                    {formatNumber(row.stock)} عدد
+                  </span>
+                </div>
+
+                <p className="mt-2 text-[11px] text-muted-foreground">
+                  تنوع: {row.variantLabel ?? "پایه"}
+                </p>
+              </article>
+            ))}
           </div>
         </div>
       )}
 
       {(canAdjust || canReceive) && (
-        <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+        <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
           <h2 className="font-bold text-foreground">تغییر موجودی این انبار</h2>
           <p className="mt-1 text-xs leading-6 text-muted-foreground">
             هر تغییر به‌صورت تراکنشی در دفتر انبار و سوابق حسابرسی با نام شما

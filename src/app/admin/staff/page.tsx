@@ -1,6 +1,13 @@
 import Link from "next/link"
 
-import { Search, UserCog, UserPlus } from "lucide-react"
+import {
+  CalendarDays,
+  Mail,
+  Search,
+  ShieldCheck,
+  UserCog,
+  UserPlus,
+} from "lucide-react"
 
 import {
   Button,
@@ -88,7 +95,7 @@ export default async function AdminStaffPage({
   const status = query.status ?? "all"
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <PageHeader
         title="کارکنان"
         description={`${formatNumber(result.total)} کارمند ثبت شده است. نقش‌ها از حساب مشتری موجود استفاده می‌کنند و تاریخچه خرید حفظ می‌شود.`}
@@ -96,9 +103,9 @@ export default async function AdminStaffPage({
 
       <form
         method="get"
-        className="grid grid-cols-1 gap-3 rounded-2xl border border-border bg-card p-4 shadow-sm sm:grid-cols-[1fr_200px_auto_auto]"
+        className="grid grid-cols-2 gap-2 rounded-2xl border border-border bg-card p-3 shadow-sm sm:grid-cols-[1fr_200px_auto_auto] sm:gap-3 sm:p-4"
       >
-        <div className="relative">
+        <div className="relative col-span-2 sm:col-span-1">
           <label htmlFor="search" className="sr-only">
             جستجوی کارمند
           </label>
@@ -117,7 +124,7 @@ export default async function AdminStaffPage({
           />
         </div>
 
-        <div>
+        <div className="col-span-2 sm:col-span-1">
           <label htmlFor="status" className="sr-only">
             وضعیت دسترسی
           </label>
@@ -129,13 +136,15 @@ export default async function AdminStaffPage({
           </Select>
         </div>
 
-        <Button type="submit" variant="outline">
-          اعمال فیلتر
-        </Button>
+        <div className="col-span-2 grid grid-cols-1 gap-2 sm:contents">
+          <Button type="submit" variant="outline">
+            اعمال فیلتر
+          </Button>
 
-        <Button asChild variant="ghost">
-          <Link href="/admin/staff">پاک کردن</Link>
-        </Button>
+          <Button asChild variant="ghost">
+            <Link href="/admin/staff">پاک کردن</Link>
+          </Button>
+        </div>
       </form>
 
       {result.items.length === 0 ? (
@@ -145,9 +154,10 @@ export default async function AdminStaffPage({
           description="برای شروع، یک مشتری موجود را از بخش پایین جستجو و به او نقش بدهید."
         />
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-right">
+        <div className="space-y-2 sm:space-y-3">
+          <div className="hidden overflow-hidden rounded-2xl border border-border bg-card shadow-sm lg:block">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[900px] text-right">
               <thead>
                 <tr className="bg-muted/70 text-xs text-muted-foreground">
                   <th className="px-5 py-4 font-semibold">کارمند</th>
@@ -228,10 +238,90 @@ export default async function AdminStaffPage({
                   )
                 })}
               </tbody>
-            </table>
+              </table>
+            </div>
           </div>
 
-          <div className="border-t border-border p-4">
+          <div className="space-y-2 lg:hidden">
+            {result.items.map((item) => {
+              const meta = statusMeta(item)
+
+              return (
+                <article
+                  key={item.id}
+                  className="rounded-2xl border border-border bg-card p-3.5 shadow-sm"
+                >
+                  <div className="flex items-start gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-soft text-sm font-bold text-primary-strong">
+                      {item.name.charAt(0)}
+                    </span>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+                        <Link
+                          href={`/admin/staff/${item.id}`}
+                          className="min-w-0 break-words text-sm font-bold leading-6 text-primary hover:text-primary-hover"
+                        >
+                          {item.name}
+                        </Link>
+
+                        <span
+                          className={`shrink-0 rounded-lg px-2 py-0.5 text-[10px] font-semibold ${meta.className}`}
+                        >
+                          {meta.label}
+                        </span>
+                      </div>
+
+                      <p className="mt-0.5 flex items-start gap-1 text-[11px] leading-5 text-muted-foreground">
+                        <Mail size={12} className="mt-1 shrink-0" />
+                        <span className="min-w-0 break-all">
+                          {item.email}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1">
+                    {item.roleNames.length > 0 ? (
+                      item.roleNames.map((role) => (
+                        <span
+                          key={role}
+                          className="max-w-full break-words rounded-lg bg-primary-soft px-2 py-0.5 text-[10px] font-bold text-primary-strong"
+                        >
+                          {role}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="rounded-lg bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                        بدون نقش تخصیص‌یافته
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border pt-2.5 text-[10px] text-muted-foreground">
+                    <span className="inline-flex items-center gap-1">
+                      <CalendarDays size={12} />
+                      عضویت: {formatJalali(item.createdAt)}
+                    </span>
+
+                    <span className="inline-flex items-center gap-1">
+                      <ShieldCheck size={12} />
+                      {formatNumber(item.roleNames.length)} نقش فعال
+                    </span>
+                  </div>
+
+                  <Link
+                    href={`/admin/staff/${item.id}`}
+                    className="mt-2.5 flex h-10 items-center justify-center rounded-xl border border-border text-xs font-bold text-primary transition-colors hover:bg-muted"
+                  >
+                    {canManage ? "مدیریت دسترسی‌ها" : "مشاهده پروفایل"}
+                  </Link>
+                </article>
+              )
+            })}
+          </div>
+
+          <div className="rounded-2xl border border-border bg-card p-2.5 sm:p-4">
             <Pagination
               page={result.page}
               pageCount={result.pageCount}
@@ -245,7 +335,7 @@ export default async function AdminStaffPage({
         </div>
       )}
 
-      <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+      <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
         <div className="flex items-center gap-2">
           <UserPlus size={18} className="text-primary" />
           <h2 className="font-bold text-foreground">
@@ -282,7 +372,7 @@ export default async function AdminStaffPage({
             />
           </div>
 
-          <Button type="submit" variant="outline">
+          <Button type="submit" variant="outline" className="w-full sm:w-auto">
             جستجو
           </Button>
         </form>
@@ -294,46 +384,78 @@ export default async function AdminStaffPage({
                 مشتری بدون نقش با این مشخصات پیدا نشد.
               </p>
             ) : (
-              <table className="w-full min-w-[600px] text-right">
-                <thead>
-                  <tr className="bg-muted/70 text-xs text-muted-foreground">
-                    <th className="px-4 py-3 font-semibold">مشتری</th>
-                    <th className="px-4 py-3 font-semibold">سفارش‌ها</th>
-                    <th className="px-4 py-3 font-semibold">عملیات</th>
-                  </tr>
-                </thead>
+              <>
+                <div className="hidden lg:block">
+                  <table className="w-full min-w-[600px] text-right">
+                    <thead>
+                      <tr className="bg-muted/70 text-xs text-muted-foreground">
+                        <th className="px-4 py-3 font-semibold">مشتری</th>
+                        <th className="px-4 py-3 font-semibold">سفارش‌ها</th>
+                        <th className="px-4 py-3 font-semibold">عملیات</th>
+                      </tr>
+                    </thead>
 
-                <tbody>
+                    <tbody>
+                      {candidates.map((candidate) => (
+                        <tr
+                          key={candidate.id}
+                          className="border-t border-border text-xs"
+                        >
+                          <td className="px-4 py-3">
+                            <p className="font-semibold text-foreground">
+                              {candidate.name}
+                            </p>
+                            <p className="mt-0.5 text-[10px] text-muted-foreground">
+                              {candidate.email}
+                            </p>
+                          </td>
+
+                          <td className="px-4 py-3 text-muted-foreground">
+                            {formatNumber(candidate.orderCount)} سفارش
+                          </td>
+
+                          <td className="px-4 py-3">
+                            <Link
+                              href={`/admin/staff/${candidate.id}`}
+                              className="rounded-lg text-xs font-bold text-primary hover:text-primary-hover"
+                            >
+                              {canManage ? "تخصیص نقش" : "مشاهده"}
+                            </Link>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="space-y-2 p-2 lg:hidden">
                   {candidates.map((candidate) => (
-                    <tr
+                    <div
                       key={candidate.id}
-                      className="border-t border-border text-xs"
+                      className="rounded-xl border border-border bg-card p-3"
                     >
-                      <td className="px-4 py-3">
-                        <p className="font-semibold text-foreground">
-                          {candidate.name}
-                        </p>
-                        <p className="mt-0.5 text-[10px] text-muted-foreground">
-                          {candidate.email}
-                        </p>
-                      </td>
+                      <p className="break-words text-sm font-semibold text-foreground">
+                        {candidate.name}
+                      </p>
+                      <p className="mt-0.5 break-all text-[10px] text-muted-foreground">
+                        {candidate.email}
+                      </p>
 
-                      <td className="px-4 py-3 text-muted-foreground">
-                        {formatNumber(candidate.orderCount)} سفارش
-                      </td>
-
-                      <td className="px-4 py-3">
+                      <div className="mt-2.5 flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-muted-foreground">
+                          {formatNumber(candidate.orderCount)} سفارش
+                        </span>
                         <Link
                           href={`/admin/staff/${candidate.id}`}
-                          className="rounded-lg text-xs font-bold text-primary hover:text-primary-hover"
+                          className="inline-flex h-9 items-center rounded-lg border border-border px-3 text-xs font-bold text-primary transition-colors hover:bg-muted"
                         >
                           {canManage ? "تخصیص نقش" : "مشاهده"}
                         </Link>
-                      </td>
-                    </tr>
+                      </div>
+                    </div>
                   ))}
-                </tbody>
-              </table>
+                </div>
+              </>
             )}
           </div>
         )}

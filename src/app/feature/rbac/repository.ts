@@ -90,6 +90,15 @@ const roleCountsSelect = {
     SELECT COUNT(DISTINCT ur.user_id) FROM user_roles ur
     WHERE ur.role_id = "roles"."id" AND ur.is_active = 1
   )`,
+  permissionModules: sql<string | null>`(
+    SELECT GROUP_CONCAT(DISTINCT p.module) FROM role_permissions rp
+    INNER JOIN permissions p ON p.id = rp.permission_id
+    WHERE rp.role_id = "roles"."id"
+  )`,
+}
+
+function normalizeModules(value: string | null): string[] {
+  return value ? value.split(",").filter(Boolean) : []
 }
 
 export async function getRolesRepository(): Promise<RoleListItem[]> {
@@ -117,6 +126,7 @@ export async function getRolesRepository(): Promise<RoleListItem[]> {
     ...row,
     permissionCount: Number(row.permissionCount ?? 0),
     activeUserCount: Number(row.activeUserCount ?? 0),
+    permissionModules: normalizeModules(row.permissionModules),
   }))
 }
 
@@ -163,6 +173,7 @@ export async function getRoleByIdRepository(
     ...role,
     permissionCount: Number(role.permissionCount ?? 0),
     activeUserCount: Number(role.activeUserCount ?? 0),
+    permissionModules: normalizeModules(role.permissionModules),
     permissionIds: permissionRows.map((permission) => permission.id),
     permissions: permissionRows,
   }
@@ -191,6 +202,7 @@ export async function getRolesByIdsRepository(
     ...row,
     permissionCount: Number(row.permissionCount ?? 0),
     activeUserCount: Number(row.activeUserCount ?? 0),
+    permissionModules: normalizeModules(row.permissionModules),
   }))
 }
 

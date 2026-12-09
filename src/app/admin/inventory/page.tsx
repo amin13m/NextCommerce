@@ -96,7 +96,7 @@ export default async function AdminInventoryPage({
   ]
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <PageHeader
         title="موجودی انبار"
         description={`پایش موجودی محصولات و ثبت تغییرات با تاریخچه کامل. آستانه کم‌موجودی: ${formatNumber(
@@ -120,14 +120,14 @@ export default async function AdminInventoryPage({
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-4 xl:grid-cols-4">
         {summaryCards.map((card) => {
           const Icon = card.icon
 
           return (
             <div
               key={card.label}
-              className="rounded-2xl border border-border bg-card p-5 shadow-sm"
+              className="rounded-2xl border border-border bg-card p-3 shadow-sm sm:p-5"
             >
               <div className="flex items-center justify-between">
                 <span className="text-xs text-muted-foreground">
@@ -135,14 +135,14 @@ export default async function AdminInventoryPage({
                 </span>
 
                 <span
-                  className={`flex h-9 w-9 items-center justify-center rounded-xl ${card.className}`}
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${card.className} sm:h-9 sm:w-9`}
                 >
-                  <Icon size={17} />
+                  <Icon size={16} />
                 </span>
               </div>
 
-              <div className="mt-3 flex flex-wrap items-baseline gap-2">
-                <span className="text-2xl font-bold text-foreground">
+              <div className="mt-2 flex flex-wrap items-baseline gap-1.5 sm:mt-3 sm:gap-2">
+                <span className="text-xl font-bold text-foreground sm:text-2xl">
                   {formatNumber(card.value)}
                 </span>
 
@@ -157,9 +157,9 @@ export default async function AdminInventoryPage({
 
       <form
         method="get"
-        className="grid grid-cols-1 gap-3 rounded-2xl border border-border bg-card p-4 shadow-sm sm:grid-cols-[1fr_200px_auto_auto]"
+        className="grid grid-cols-2 gap-2 rounded-2xl border border-border bg-card p-3 shadow-sm sm:grid-cols-[1fr_200px_auto_auto] sm:gap-3 sm:p-4"
       >
-        <div className="relative">
+        <div className="relative col-span-2 sm:col-span-1">
           <label htmlFor="search" className="sr-only">
             جستجو
           </label>
@@ -178,7 +178,7 @@ export default async function AdminInventoryPage({
           />
         </div>
 
-        <div>
+        <div className="col-span-2 sm:col-span-1">
           <label htmlFor="filter" className="sr-only">
             وضعیت موجودی
           </label>
@@ -191,13 +191,15 @@ export default async function AdminInventoryPage({
           </Select>
         </div>
 
-        <Button type="submit" variant="outline">
-          اعمال فیلتر
-        </Button>
+        <div className="col-span-2 grid grid-cols-1 gap-2 sm:contents">
+          <Button type="submit" variant="outline">
+            اعمال فیلتر
+          </Button>
 
-        <Button asChild variant="ghost">
-          <Link href="/admin/inventory">پاک کردن</Link>
-        </Button>
+          <Button asChild variant="ghost">
+            <Link href="/admin/inventory">پاک کردن</Link>
+          </Button>
+        </div>
       </form>
 
       {result.items.length === 0 ? (
@@ -207,9 +209,10 @@ export default async function AdminInventoryPage({
           description="با فیلترهای انتخاب‌شده محصولی وجود ندارد."
         />
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-right">
+        <div className="space-y-2 sm:space-y-3">
+          <div className="hidden overflow-hidden rounded-2xl border border-border bg-card shadow-sm lg:block">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[900px] text-right">
               <thead>
                 <tr className="bg-muted/70 text-xs text-muted-foreground">
                   <th className="px-5 py-4 font-semibold">محصول</th>
@@ -284,9 +287,72 @@ export default async function AdminInventoryPage({
                 })}
               </tbody>
             </table>
+            </div>
           </div>
 
-          <div className="border-t border-border p-4">
+          <div className="space-y-2 lg:hidden">
+            {result.items.map((item) => {
+              const out = item.stock <= 0
+              const low =
+                item.stock > 0 &&
+                item.stock <= inventorySettings.lowStockThreshold
+
+              return (
+                <article
+                  key={item.id}
+                  className="rounded-2xl border border-border bg-card p-3 shadow-sm"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <Link
+                        href={`/admin/products/${item.id}/edit`}
+                        className="block break-words text-sm font-bold text-primary hover:text-primary-hover"
+                      >
+                        {item.name}
+                      </Link>
+                      <p
+                        className="mt-0.5 font-mono text-[10px] text-muted-foreground"
+                        dir="ltr"
+                      >
+                        {item.sku}
+                      </p>
+                    </div>
+
+                    <span
+                      className={`shrink-0 rounded-lg px-2 py-1 text-[11px] font-bold ${
+                        out
+                          ? "bg-danger-soft text-danger-strong"
+                          : low
+                            ? "bg-warning-soft text-warning-strong"
+                            : "bg-success-soft text-success-strong"
+                      }`}
+                    >
+                      {out ? "ناموجود" : `${formatNumber(item.stock)} عدد`}
+                    </span>
+                  </div>
+
+                  {canAdjust && (
+                    <div className="mt-3 border-t border-border pt-3">
+                      <InventoryAdjustForm
+                        productId={item.id}
+                        currentStock={item.stock}
+                        warehouses={warehouses}
+                      />
+                    </div>
+                  )}
+
+                  <Link
+                    href={`/admin/inventory/${item.id}`}
+                    className="mt-3 flex h-10 items-center justify-center rounded-xl border border-border text-xs font-bold text-primary transition-colors hover:bg-muted"
+                  >
+                    تاریخچه موجودی
+                  </Link>
+                </article>
+              )
+            })}
+          </div>
+
+          <div className="rounded-2xl border border-border bg-card p-2.5 sm:p-4">
             <Pagination
               page={result.page}
               pageCount={result.pageCount}

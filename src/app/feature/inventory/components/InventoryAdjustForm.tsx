@@ -48,7 +48,7 @@ export default function InventoryAdjustForm({
     <div className="space-y-2">
       <form
         action={formAction}
-        className="flex flex-wrap items-end gap-2"
+        className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-end"
       >
         <input type="hidden" name="productId" value={productId} />
         <input
@@ -61,7 +61,7 @@ export default function InventoryAdjustForm({
           name="mode"
           defaultValue="increment"
           aria-label="نوع تغییر موجودی"
-          className="h-9 w-32 text-xs"
+          className="h-11 w-full text-xs sm:h-9 sm:w-32"
         >
           <option value="increment">افزایش</option>
           <option value="decrement">کاهش</option>
@@ -75,7 +75,7 @@ export default function InventoryAdjustForm({
               warehouses.find((warehouse) => warehouse.isDefault)?.id ?? ""
             }
             aria-label="انبار"
-            className="h-9 w-36 text-xs"
+            className="h-11 w-full text-xs sm:h-9 sm:w-36"
           >
             {warehouses.map((warehouse) => (
               <option key={warehouse.id} value={warehouse.id}>
@@ -90,7 +90,7 @@ export default function InventoryAdjustForm({
             name="variantId"
             defaultValue=""
             aria-label="تنوع"
-            className="h-9 w-36 text-xs"
+            className="h-11 w-full text-xs sm:h-9 sm:w-36"
           >
             <option value="">محصول پایه</option>
             {variants.map((variant) => (
@@ -107,21 +107,21 @@ export default function InventoryAdjustForm({
           min={0}
           defaultValue={1}
           aria-label="مقدار"
-          className="h-9 w-20 text-xs"
+          className="h-11 w-full text-xs sm:h-9 sm:w-20"
         />
 
         <Input
           name="reason"
           placeholder="دلیل (اختیاری)"
           aria-label="دلیل تغییر"
-          className="h-9 w-32 text-xs"
+          className="h-11 w-full text-xs sm:h-9 sm:w-32"
         />
 
         <Button
           type="submit"
           size="sm"
           disabled={isPending}
-          className="h-9"
+          className="col-span-2 h-11 w-full sm:col-span-1 sm:h-9 sm:w-auto"
         >
           {isPending ? "..." : "ثبت"}
         </Button>

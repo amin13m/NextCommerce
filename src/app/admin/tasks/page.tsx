@@ -142,34 +142,36 @@ export default async function AdminTasksPage({ searchParams }: PageProps) {
   })
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <PageHeader
         title="وظایف عملیاتی"
         description={`${formatNumber(counts.open)} وظیفه باز، ${formatNumber(counts.inProgress)} در حال انجام و ${formatNumber(counts.overdue)} مورد دارای تأخیر. وظایف بر اساس تخصیص کاربر یا نقش نمایش داده می‌شوند.`}
       />
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
-          <p className="text-xs text-muted-foreground">وظایف باز</p>
-          <p className="mt-2 text-2xl font-bold text-foreground">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+        <div className="rounded-2xl border border-border bg-card p-3 shadow-sm sm:p-4">
+          <p className="text-[11px] text-muted-foreground sm:text-xs">
+            وظایف باز
+          </p>
+          <p className="mt-1.5 text-xl font-bold text-foreground sm:mt-2 sm:text-2xl">
             {formatNumber(counts.open)}
           </p>
         </div>
-        <div className="rounded-2xl border border-info/20 bg-info-soft p-4 shadow-sm">
-          <p className="text-xs text-info-strong">در حال انجام</p>
-          <p className="mt-2 text-2xl font-bold text-info-strong">
+        <div className="rounded-2xl border border-info/20 bg-info-soft p-3 shadow-sm sm:p-4">
+          <p className="text-[11px] text-info-strong sm:text-xs">در حال انجام</p>
+          <p className="mt-1.5 text-xl font-bold text-info-strong sm:mt-2 sm:text-2xl">
             {formatNumber(counts.inProgress)}
           </p>
         </div>
-        <div className="rounded-2xl border border-danger/20 bg-danger-soft p-4 shadow-sm">
-          <p className="text-xs text-danger-strong">دارای تأخیر</p>
-          <p className="mt-2 text-2xl font-bold text-danger-strong">
+        <div className="rounded-2xl border border-danger/20 bg-danger-soft p-3 shadow-sm sm:p-4">
+          <p className="text-[11px] text-danger-strong sm:text-xs">دارای تأخیر</p>
+          <p className="mt-1.5 text-xl font-bold text-danger-strong sm:mt-2 sm:text-2xl">
             {formatNumber(counts.overdue)}
           </p>
         </div>
-        <div className="rounded-2xl border border-success/20 bg-success-soft p-4 shadow-sm">
-          <p className="text-xs text-success-strong">تکمیل‌شده</p>
-          <p className="mt-2 text-2xl font-bold text-success-strong">
+        <div className="rounded-2xl border border-success/20 bg-success-soft p-3 shadow-sm sm:p-4">
+          <p className="text-[11px] text-success-strong sm:text-xs">تکمیل‌شده</p>
+          <p className="mt-1.5 text-xl font-bold text-success-strong sm:mt-2 sm:text-2xl">
             {formatNumber(counts.completed)}
           </p>
         </div>
@@ -190,9 +192,9 @@ export default async function AdminTasksPage({ searchParams }: PageProps) {
 
       <form
         method="get"
-        className="grid grid-cols-1 gap-3 rounded-2xl border border-border bg-card p-4 shadow-sm sm:grid-cols-5"
+        className="grid grid-cols-2 gap-2 rounded-2xl border border-border bg-card p-3 shadow-sm sm:grid-cols-5 sm:gap-3 sm:p-4"
       >
-        <div className="relative">
+        <div className="relative col-span-2 sm:col-span-1">
           <Search
             size={17}
             className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground"
@@ -209,7 +211,7 @@ export default async function AdminTasksPage({ searchParams }: PageProps) {
           />
         </div>
 
-        <div>
+        <div className="col-span-2 sm:col-span-1">
           <label htmlFor="status" className="sr-only">
             وضعیت
           </label>
@@ -224,7 +226,7 @@ export default async function AdminTasksPage({ searchParams }: PageProps) {
           </Select>
         </div>
 
-        <div>
+        <div className="col-span-2 sm:col-span-1">
           <label htmlFor="priority" className="sr-only">
             اولویت
           </label>
@@ -241,7 +243,7 @@ export default async function AdminTasksPage({ searchParams }: PageProps) {
           </Select>
         </div>
 
-        <div>
+        <div className="col-span-2 sm:col-span-1">
           <label htmlFor="type" className="sr-only">
             نوع وظیفه
           </label>
@@ -255,11 +257,11 @@ export default async function AdminTasksPage({ searchParams }: PageProps) {
           </Select>
         </div>
 
-        <div className="flex gap-2">
+        <div className="col-span-2 flex gap-2 sm:col-span-1">
           <Button type="submit" variant="outline" className="flex-1">
             اعمال
           </Button>
-          <Button asChild variant="ghost">
+          <Button asChild variant="ghost" className="flex-1 sm:flex-none">
             <Link href="/admin/tasks?status=open">پاک کردن</Link>
           </Button>
         </div>
@@ -292,18 +294,23 @@ export default async function AdminTasksPage({ searchParams }: PageProps) {
             return (
               <article
                 key={task.id}
-                className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5"
+                className="rounded-2xl border border-border bg-card p-3 shadow-sm sm:p-5"
               >
-                <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className={`h-2 w-2 rounded-full ${statusMeta.dot}`} />
+                    <div className="flex items-start gap-2">
+                      <span
+                        className={`mt-2 h-2 w-2 shrink-0 rounded-full ${statusMeta.dot}`}
+                      />
                       <Link
                         href={`/admin/tasks/${task.id}`}
-                        className="font-bold text-foreground hover:text-primary"
+                        className="min-w-0 break-words text-sm font-bold leading-6 text-foreground hover:text-primary sm:text-base"
                       >
                         {task.title}
                       </Link>
+                    </div>
+
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <span
                         className={`rounded-lg px-2 py-0.5 text-[10px] font-semibold ${statusMeta.badge}`}
                       >
@@ -325,18 +332,20 @@ export default async function AdminTasksPage({ searchParams }: PageProps) {
                     </div>
 
                     {task.description && (
-                      <p className="mt-2 line-clamp-2 text-sm leading-7 text-muted-foreground">
+                      <p className="mt-2 line-clamp-2 text-xs leading-6 text-muted-foreground sm:text-sm sm:leading-7">
                         {task.description}
                       </p>
                     )}
 
-                    <div className="mt-3 flex flex-wrap items-center gap-4 text-[11px] text-muted-foreground">
-                      <span className="flex items-center gap-1">
-                        <User size={13} />
-                        {task.assignedUserName ??
-                          (task.assignedRoleName
-                            ? `نقش ${task.assignedRoleName}`
-                            : "بدون مسئول")}
+                    <div className="mt-2.5 grid gap-1.5 text-[11px] text-muted-foreground sm:mt-3 sm:flex sm:flex-wrap sm:items-center sm:gap-4">
+                      <span className="flex min-w-0 items-center gap-1">
+                        <User size={13} className="shrink-0" />
+                        <span className="truncate">
+                          {task.assignedUserName ??
+                            (task.assignedRoleName
+                              ? `نقش ${task.assignedRoleName}`
+                              : "بدون مسئول")}
+                        </span>
                       </span>
 
                       {task.dueDate && (
@@ -358,7 +367,7 @@ export default async function AdminTasksPage({ searchParams }: PageProps) {
                     </div>
 
                     {task.status === "completed" && task.completedAt && (
-                      <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-success/20 bg-success-soft p-3 text-[11px] leading-6 text-success-strong">
+                      <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-xl border border-success/20 bg-success-soft p-2.5 text-[11px] leading-6 text-success-strong sm:mt-3 sm:p-3">
                         <CheckCircle2 size={15} />
                         <span className="font-semibold">
                           تکمیل‌شده در {formatJalaliDateTime(task.completedAt)}
@@ -378,7 +387,7 @@ export default async function AdminTasksPage({ searchParams }: PageProps) {
                     )}
 
                     {task.status === "cancelled" && task.cancelledAt && (
-                      <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted/50 p-3 text-[11px] leading-6 text-muted-foreground">
+                      <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted/50 p-2.5 text-[11px] leading-6 text-muted-foreground sm:mt-3 sm:p-3">
                         <XCircle size={15} />
                         <span className="font-semibold">
                           لغوشده در {formatJalaliDateTime(task.cancelledAt)}
@@ -393,7 +402,7 @@ export default async function AdminTasksPage({ searchParams }: PageProps) {
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="grid grid-cols-2 items-center gap-2 border-t border-border pt-3 sm:flex sm:flex-wrap sm:justify-end sm:border-0 sm:pt-0">
                     {isOpen && (
                       <>
                         {canManage &&
@@ -410,7 +419,12 @@ export default async function AdminTasksPage({ searchParams }: PageProps) {
                               name="redirectTo"
                               value={redirectTo}
                             />
-                            <Button type="submit" size="sm" variant="outline">
+                            <Button
+                              type="submit"
+                              size="sm"
+                              variant="outline"
+                              className="w-full sm:w-auto"
+                            >
                               <Play size={14} />
                               شروع
                             </Button>
@@ -429,7 +443,12 @@ export default async function AdminTasksPage({ searchParams }: PageProps) {
                               name="redirectTo"
                               value={redirectTo}
                             />
-                            <Button type="submit" size="sm" variant="ghost">
+                            <Button
+                              type="submit"
+                              size="sm"
+                              variant="ghost"
+                              className="w-full sm:w-auto"
+                            >
                               <LogOut size={14} />
                               لغو مسئولیت من
                             </Button>
@@ -453,7 +472,12 @@ export default async function AdminTasksPage({ searchParams }: PageProps) {
                               name="redirectTo"
                               value={redirectTo}
                             />
-                            <Button type="submit" size="sm" variant="secondary">
+                            <Button
+                              type="submit"
+                              size="sm"
+                              variant="secondary"
+                              className="w-full sm:w-auto"
+                            >
                               <CheckCircle2 size={14} />
                               تکمیل مدیر
                             </Button>
@@ -473,7 +497,12 @@ export default async function AdminTasksPage({ searchParams }: PageProps) {
                             name="redirectTo"
                             value={redirectTo}
                           />
-                          <Button type="submit" size="sm" variant="ghost">
+                          <Button
+                            type="submit"
+                            size="sm"
+                            variant="ghost"
+                            className="w-full sm:w-auto"
+                          >
                             <XCircle size={14} />
                             لغو
                           </Button>
@@ -482,7 +511,12 @@ export default async function AdminTasksPage({ searchParams }: PageProps) {
                       </>
                     )}
 
-                    <Button asChild size="sm" variant="ghost">
+                    <Button
+                      asChild
+                      size="sm"
+                      variant="ghost"
+                      className="w-full sm:w-auto"
+                    >
                       <Link href={`/admin/tasks/${task.id}`}>
                         جزئیات
                         <ArrowLeft size={14} />
@@ -494,7 +528,7 @@ export default async function AdminTasksPage({ searchParams }: PageProps) {
             )
           })}
 
-          <div className="rounded-2xl border border-border bg-card p-4">
+          <div className="rounded-2xl border border-border bg-card p-3 sm:p-4">
             <Pagination
               page={result.page}
               pageCount={result.pageCount}

@@ -19,6 +19,7 @@ export type RoleListItem = {
   isSystem: boolean
   isSuperAdmin: boolean
   permissionCount: number
+  permissionModules: string[]
   activeUserCount: number
   createdAt: Date | null
 }
