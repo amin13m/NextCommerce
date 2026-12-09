@@ -19,6 +19,15 @@ import ProductRowActions from "@/app/feature/product/components/ProductRowAction
 
 import { getAdminProducts } from "@/app/feature/product/service"
 import { adminProductListQuerySchema } from "@/app/feature/product/schema"
+import {
+  cleanupRecommendationsAction,
+  getRecommendationAdminStatus,
+  processAllRecommendationsAction,
+  processDirtyRecommendationsAction,
+  processMissingRecommendationsAction,
+  processProductRecommendationAction,
+  processStaleRecommendationsAction,
+} from "@/app/feature/recommendation/actions"
 import type {
   AdminProductListItem,
   AdminProductStatus,
@@ -114,6 +123,10 @@ export default async function AdminProductsPage({
 
   const search = query.search ?? ""
   const status = query.status ?? "all"
+
+  const recommendationStatus = canUpdate
+    ? await getRecommendationAdminStatus()
+    : null
   const stock = query.stock ?? "all"
   const sortBy = query.sortBy ?? "createdAt"
   const sortDirection = query.sortDirection ?? "desc"
@@ -212,6 +225,63 @@ export default async function AdminProductsPage({
         </Button>
       </form>
 
+      {canUpdate && recommendationStatus && (
+        <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
+          <h2 className="mb-3 text-sm font-bold">مدیریت پیشنهادهای محصول</h2>
+          <div className="mb-3 grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
+            <div className="rounded-xl bg-muted/60 p-3">
+              Dirty: {recommendationStatus.dirtyCount}
+            </div>
+            <div className="rounded-xl bg-muted/60 p-3">
+              Stale: {recommendationStatus.staleCount}
+            </div>
+            <div className="rounded-xl bg-muted/60 p-3">
+              Missing: {recommendationStatus.missingCount}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <form action={processDirtyRecommendationsAction as any}>
+              <button type="submit" className="rounded-lg border px-3 py-2 text-xs">
+                پردازش Dirty
+              </button>
+            </form>
+            <form action={processStaleRecommendationsAction as any}>
+              <button type="submit" className="rounded-lg border px-3 py-2 text-xs">
+                بازسازی Stale
+              </button>
+            </form>
+            <form action={processMissingRecommendationsAction as any}>
+              <button type="submit" className="rounded-lg border px-3 py-2 text-xs">
+                ساخت Missing
+              </button>
+            </form>
+            <form action={processAllRecommendationsAction as any}>
+              <button type="submit" className="rounded-lg border px-3 py-2 text-xs">
+                بازسازی همه
+              </button>
+            </form>
+            <form action={cleanupRecommendationsAction as any}>
+              <button type="submit" className="rounded-lg border px-3 py-2 text-xs">
+                پاکسازی نامعتبر
+              </button>
+            </form>
+          </div>
+
+          <form action={processProductRecommendationAction as any} className="mt-3 flex gap-2">
+            <input
+              name="productId"
+              type="number"
+              placeholder="شناسه محصول"
+              className="rounded-lg border px-3 py-2 text-xs"
+            />
+            <button type="submit" className="rounded-lg border px-3 py-2 text-xs">
+              بازسازی محصول
+            </button>
+          </form>
+        </div>
+      )}
+
       {result.items.length === 0 ? (
         <EmptyState
           icon={<Package size={24} />}
@@ -255,7 +325,7 @@ export default async function AdminProductsPage({
                           <div className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border bg-muted">
                             {item.imageUrl ? (
                               <Image
-                                src={item.imageUrl}
+                                src={item.media}
                                 alt={item.name}
                                 width={44}
                                 height={44}

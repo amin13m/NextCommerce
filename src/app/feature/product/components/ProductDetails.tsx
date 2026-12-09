@@ -28,13 +28,16 @@ import type {
 import ProductQuestionForm from "@/app/feature/question/components/ProductQuestionForm"
 import type { ProductQuestionSection } from "@/app/feature/question/types"
 import { formatPrice, getFinalPrice } from "../utils"
-import type { ProductDetailData } from "../types"
+import type { ProductCardData, ProductDetailData } from "../types"
+import type { RecommendedProductCard } from "@/app/feature/recommendation/repository"
+import ProductCard from "./ProductCard"
 
 interface ProductDetailsProps {
   product: ProductDetailData
   reviews?: ProductReviewDisplay[]
   reviewContext?: ProductReviewContext
   questionSection?: ProductQuestionSection
+  recommendations?: RecommendedProductCard[]
   isAuthenticated?: boolean
 }
 
@@ -65,6 +68,7 @@ export default function ProductDetails({
   reviews = [],
   reviewContext = EMPTY_REVIEW_CONTEXT,
   questionSection = EMPTY_QUESTION_SECTION,
+  recommendations = [],
   isAuthenticated = false,
 }: ProductDetailsProps) {
   const images = useMemo(() => {
@@ -554,22 +558,51 @@ export default function ProductDetails({
           </div>
         </section>
 
-        <section className="mt-12">
-          <div className="mb-6 flex items-center justify-between">
-            <div>
-              <h2 className="text-xl font-bold">محصولات مرتبط</h2>
-              <p className="mt-1 text-sm text-muted-foreground">محصولاتی که ممکن است دوست داشته باشید</p>
-            </div>
-            <Button variant="outline" size="sm" type="button">
-              مشاهده همه
-              <ChevronLeft size={16} />
-            </Button>
-          </div>
+        {recommendations.length > 0 && (
+          <section className="mt-12 rounded-3xl border bg-card p-4 sm:p-7">
+            <div className="mb-6 flex items-end justify-between gap-4">
+              <div className="min-w-0">
+                <p className="mb-1.5 text-sm font-medium text-primary">
+                  پیشنهاد برای شما
+                </p>
 
-          <div className="rounded-2xl border border-dashed p-10 text-center text-sm text-muted-foreground">
-            محصولات مرتبط در این قسمت نمایش داده می‌شوند.
-          </div>
-        </section>
+                <h2 className="text-xl font-bold sm:text-2xl">
+                  محصولات مشابه
+                </h2>
+
+                <p className="mt-1.5 text-xs text-muted-foreground sm:text-sm">
+                  محصولاتی که ممکن است دوست داشته باشید.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4">
+              {recommendations.map((item) => {
+                const product: ProductCardData = {
+                  id: item.id,
+                  name: item.name,
+                  slug: item.slug,
+                  brand: item.brand,
+                  price: item.price,
+                  discount: item.discount,
+                  rating: item.rating,
+                  ratingCount: item.ratingCount,
+                  isFeatured: false,
+                  media: item.media,
+                  shortDescription: null,
+                }
+
+                return (
+                  <ProductCard
+                    key={item.id}
+                    product={product}
+                    fallbackImage={FALLBACK_IMAGE}
+                  />
+                )
+              })}
+            </div>
+          </section>
+        )}
       </div>
 
       <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 p-3 backdrop-blur-lg lg:hidden">

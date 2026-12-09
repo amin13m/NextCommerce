@@ -2,6 +2,7 @@ import { notFound } from "next/navigation"
 
 import { getCurrentUser } from "@/app/feature/auth/auth"
 import { getProductBySlug } from "@/app/feature/product/service"
+import { getProductRecommendations } from "@/app/feature/recommendation/service"
 import ProductDetails from "@/app/feature/product/components/ProductDetails"
 import { getProductReviewContext } from "@/app/feature/review/customer-service"
 import { getApprovedProductReviews } from "@/app/feature/review/service"
@@ -25,11 +26,13 @@ export default async function ProductDetailPage({
 
   const user = await getCurrentUser()
 
-  const [reviews, reviewContext, questionSection] = await Promise.all([
-    getApprovedProductReviews(product.id),
-    getProductReviewContext(user?.id ?? null, product.id),
-    getProductQuestionSection(product.id, user?.id ?? null),
-  ])
+  const [reviews, reviewContext, questionSection, recommendations] =
+    await Promise.all([
+      getApprovedProductReviews(product.id),
+      getProductReviewContext(user?.id ?? null, product.id),
+      getProductQuestionSection(product.id, user?.id ?? null),
+      getProductRecommendations(product.id, 12).catch(() => []),
+    ])
 
   return (
     <ProductDetails
@@ -37,6 +40,7 @@ export default async function ProductDetailPage({
       reviews={reviews}
       reviewContext={reviewContext}
       questionSection={questionSection}
+      recommendations={recommendations}
       isAuthenticated={Boolean(user)}
     />
   )
