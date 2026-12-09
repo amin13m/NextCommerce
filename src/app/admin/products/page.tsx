@@ -325,7 +325,7 @@ export default async function AdminProductsPage({
                           <div className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border bg-muted">
                             {item.imageUrl ? (
                               <Image
-                                src={item.media}
+                                src={item.imageUrl}
                                 alt={item.name}
                                 width={44}
                                 height={44}
