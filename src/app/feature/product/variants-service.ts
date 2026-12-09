@@ -1,5 +1,7 @@
 import { adjustWarehouseStock } from "@/app/feature/inventory/operations-service"
 
+import { markProductAndAffectedDirty } from "@/app/feature/recommendation/service"
+
 import {
   createVariantRepository,
   getVariantContextRepository,
@@ -98,6 +100,11 @@ export async function createVariant(
       actorId
     )
 
+    await markProductAndAffectedDirty(
+      parsed.data.productId,
+      "variant_changed"
+    ).catch((error) => console.error("[recommendation] mark dirty failed", error))
+
     return {
       success: true,
       message: "تنوع جدید ایجاد شد.",
@@ -139,6 +146,11 @@ export async function updateVariant(
       actorId
     )
 
+    await markProductAndAffectedDirty(
+      parsed.data.productId,
+      "variant_changed"
+    ).catch((error) => console.error("[recommendation] mark dirty failed", error))
+
     return {
       success: true,
       message: "تنوع با موفقیت ویرایش شد.",
@@ -166,6 +178,11 @@ export async function setVariantActive(
       parsed.data.isActive,
       actorId
     )
+
+    await markProductAndAffectedDirty(
+      parsed.data.productId,
+      "variant_changed"
+    ).catch((error) => console.error("[recommendation] mark dirty failed", error))
 
     return {
       success: true,

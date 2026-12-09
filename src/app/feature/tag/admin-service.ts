@@ -2,6 +2,11 @@ import { db } from "@/db"
 import { adminLogs } from "@/db/schema"
 
 import {
+  getProductsSharingTag,
+  markDirtyMany,
+} from "@/app/feature/recommendation/repository"
+
+import {
   buildTagSlug,
   deleteTagRepository,
   getAllTagsRepository,
@@ -76,6 +81,11 @@ export async function renameTagService(
 
   const updated = await renameTagRepository(id, trimmed, slug)
 
+  await markDirtyMany(
+    await getProductsSharingTag(id),
+    "tag_changed"
+  ).catch(() => {})
+
   db.insert(adminLogs)
     .values({
       adminId,
@@ -116,6 +126,14 @@ export async function mergeTagsService(
 
   const { moved } = await mergeTagsRepository(sourceId, targetId)
 
+  await markDirtyMany(
+    [
+      ...(await getProductsSharingTag(sourceId)),
+      ...(await getProductsSharingTag(targetId)),
+    ],
+    "tag_changed"
+  ).catch(() => {})
+
   db.insert(adminLogs)
     .values({
       adminId,
@@ -145,6 +163,11 @@ export async function deleteTagService(
   if (!tag) {
     return { success: false, message: "برچسب پیدا نشد." }
   }
+
+  await markDirtyMany(
+    await getProductsSharingTag(id),
+    "tag_deleted"
+  ).catch(() => {})
 
   await deleteTagRepository(id)
 

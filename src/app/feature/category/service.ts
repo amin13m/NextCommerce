@@ -19,6 +19,11 @@ import {
 import { db } from "@/db"
 import { adminLogs } from "@/db/schema"
 
+import {
+  getProductsSharingCategory,
+  markDirtyMany,
+} from "@/app/feature/recommendation/repository"
+
 import type {
 	AdminCategoryItem,
 	Category,
@@ -561,6 +566,11 @@ export async function updateCategoryService(
 		}
 
 
+		await markDirtyMany(
+			await getProductsSharingCategory(id),
+			"category_changed"
+		).catch(() => {})
+
 		const productCount =
 			await getCategoryProductCountRepository(
 				category.id
@@ -630,6 +640,11 @@ export async function deleteCategoryService(
 			}
 		}
 
+
+		await markDirtyMany(
+			await getProductsSharingCategory(id),
+			"category_deleted"
+		).catch(() => {})
 
 		const deleted =
 			await deleteCategoryRepository(id)

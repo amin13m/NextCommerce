@@ -15,6 +15,11 @@ import {
 import { slugify } from "./repository"
 import { media } from "@/db/schema"
 import { desc } from "drizzle-orm"
+
+import {
+  getProductsByBrand,
+  markDirtyMany,
+} from "@/app/feature/recommendation/repository"
 import type {
   AdminBrandListResult,
   BrandAdminInput,
@@ -177,6 +182,12 @@ export async function updateBrandAdminService(
     return { success: false, message: "برند پیدا نشد." }
   }
 
+  const affected = new Set([
+    ...(await getProductsByBrand(existing.name, existing.id)),
+    ...(await getProductsByBrand(normalized.data.name, input.id)),
+  ])
+  await markDirtyMany([...affected], "brand_changed").catch(() => {})
+
   db.insert(adminLogs)
     .values({
       adminId,
@@ -230,6 +241,12 @@ export async function deleteBrandAdminService(
   id: number,
   adminId: number
 ): Promise<BrandAdminMutationResult> {
+  const productsBeforeDelete = await getProductsByBrand(
+    (await getBrandByIdAdminRepository(id))?.name ?? null,
+    id
+  )
+  await markDirtyMany(productsBeforeDelete, "brand_deleted").catch(() => {})
+
   const result = await deleteBrandAdminRepository(id)
 
   if (!result.ok) {

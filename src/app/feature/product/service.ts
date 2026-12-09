@@ -66,6 +66,12 @@ import type {
 } from "./types"
 import { searchProductsPaginated } from "./search/engine"
 
+import {
+  markAffectedProductsDirty,
+  markProductAndAffectedDirty,
+  markProductDirty,
+} from "@/app/feature/recommendation/service"
+
 
 
 /* ================= MAP PRODUCT ================= */
@@ -567,6 +573,13 @@ export async function createProductService(
 		}
 
 
+		await markProductAndAffectedDirty(
+			product.id,
+			"product_created"
+		).catch((error) => {
+			console.error("[recommendation] mark dirty failed", error)
+		})
+
 		if(adminId){
 			db.insert(adminLogs)
 				.values({
@@ -811,6 +824,33 @@ export async function updateProductService(
 				? await generateUniqueSlug(data.name, data.id)
 				: existing.slug
 
+		const shouldMarkRecommendationDirty =
+			data.brand !== existing.brand ||
+			data.status !== existing.status ||
+			JSON.stringify([...(data.categories ?? [])].sort()) !==
+				JSON.stringify(
+					[...(existing.productCategories ?? [])]
+						.map((item) => item.category?.id)
+						.filter((value): value is number => typeof value === "number")
+						.sort()
+				) ||
+			JSON.stringify([...(data.tags ?? [])].sort()) !==
+				JSON.stringify(
+					[...(existing.productTags ?? [])]
+						.map((item) => item.tag?.name)
+						.filter((value): value is string => typeof value === "string")
+						.sort()
+				)
+
+		if (shouldMarkRecommendationDirty) {
+			await markAffectedProductsDirty(
+				data.id,
+				"product_updated"
+			).catch((error) => {
+				console.error("[recommendation] mark dirty failed", error)
+			})
+		}
+
 		await updateAdminProductRepository(
 			data.id,
 			{
@@ -831,6 +871,15 @@ export async function updateProductService(
 			data.tags ?? [],
 			adminId
 		)
+
+		if (shouldMarkRecommendationDirty) {
+			await markProductAndAffectedDirty(
+				data.id,
+				"product_updated"
+			).catch((error) => {
+				console.error("[recommendation] mark dirty failed", error)
+			})
+		}
 
 		for (const mediaId of removeMediaIds) {
 			const relation = await getProductMediaRelationRepository(
@@ -939,6 +988,10 @@ export async function updateProductStatusService(
 
 	const { id, status } = parsed.data
 
+	await markAffectedProductsDirty(id, "status_changed").catch((error) => {
+		console.error("[recommendation] mark dirty failed", error)
+	})
+
 	const product = await updateProductStatusRepository(id, status)
 
 	if (!product) {
@@ -958,10 +1011,14 @@ export async function updateProductStatusService(
 		})
 		.run()
 
-	return {
-		success: true,
-		message:
-			status === "active"
+		await markProductDirty(id, "status_changed").catch((error) => {
+		console.error("[recommendation] mark dirty failed", error)
+	})
+
+		return {
+			success: true,
+			message:
+				status === "active"
 				? "محصول فعال شد."
 				: status === "archived"
 					? "محصول آرشیو شد."
@@ -985,6 +1042,10 @@ export async function deleteProductService(
 			message: "شناسه محصول معتبر نیست.",
 		}
 	}
+
+	await markAffectedProductsDirty(id, "product_deleted").catch((error) => {
+		console.error("[recommendation] mark dirty failed", error)
+	})
 
 	const product = await deleteProductRepository(id)
 
