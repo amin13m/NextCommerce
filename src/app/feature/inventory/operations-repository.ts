@@ -69,34 +69,220 @@ function normalizeReason(value: string | null | undefined) {
    WAREHOUSES
    ========================================================================== */
 
-export async function getWarehousesRepository() {
-  const rows = await db
-    .select({
-      id: warehouses.id,
-      name: warehouses.name,
-      code: warehouses.code,
-      city: warehouses.city,
-      address: warehouses.address,
-      phone: warehouses.phone,
-      isActive: warehouses.isActive,
-      isDefault: warehouses.isDefault,
-      stockUnits: sql<number>`COALESCE((
-        SELECT SUM(ws.stock) FROM warehouse_stock ws
-        WHERE ws.warehouse_id = ${warehouses.id}
-      ), 0)`,
-      productCount: sql<number>`COALESCE((
-        SELECT COUNT(DISTINCT ws.product_id) FROM warehouse_stock ws
-        WHERE ws.warehouse_id = ${warehouses.id}
-      ), 0)`,
-    })
-    .from(warehouses)
-    .orderBy(desc(warehouses.isDefault), asc(warehouses.name))
+type WarehouseQuantityRow = {
+  warehouseId: number
+  warehouseName: string
+  productId: number
+  productName: string
+  productSku: string
+  variantId: number | null
+  color: string | null
+  size: string | null
+  stock: number
+}
 
-  return rows.map((row) => ({
-    ...row,
-    stockUnits: Number(row.stockUnits ?? 0),
-    productCount: Number(row.productCount ?? 0),
-  }))
+/**
+ * Derives per-warehouse quantities from the canonical inventory records
+ * (`products.stock` / `product_variants.stock`) combined with the warehouse
+ * allocation ledger. The default warehouse holds whatever has not been
+ * allocated to a secondary warehouse, so totals equal the inventory aggregates
+ * and the product/variant mirror rows are never counted twice.
+ */
+async function getWarehouseQuantityRows(): Promise<WarehouseQuantityRow[]> {
+  const [warehouseRows, productRows, variantRows, allocationRows] =
+    await Promise.all([
+      db
+        .select({
+          id: warehouses.id,
+          name: warehouses.name,
+          isActive: warehouses.isActive,
+          isDefault: warehouses.isDefault,
+        })
+        .from(warehouses)
+        .orderBy(desc(warehouses.isDefault), asc(warehouses.name)),
+      db
+        .select({
+          id: products.id,
+          name: products.name,
+          sku: products.sku,
+          stock: products.stock,
+        })
+        .from(products)
+        .where(isNull(products.deletedAt))
+        .orderBy(asc(products.name)),
+      db
+        .select({
+          id: productVariants.id,
+          productId: productVariants.productId,
+          color: productVariants.color,
+          size: productVariants.size,
+          stock: productVariants.stock,
+        })
+        .from(productVariants)
+        .innerJoin(products, eq(products.id, productVariants.productId))
+        .where(isNull(products.deletedAt))
+        .orderBy(asc(productVariants.productId), asc(productVariants.id)),
+      db
+        .select({
+          warehouseId: warehouseStock.warehouseId,
+          productId: warehouseStock.productId,
+          variantId: warehouseStock.variantId,
+          stock: warehouseStock.stock,
+        })
+        .from(warehouseStock),
+    ])
+
+  const defaultWarehouseId =
+    warehouseRows.find((warehouse) => warehouse.isDefault)?.id ??
+    warehouseRows.find((warehouse) => warehouse.isActive)?.id ??
+    null
+
+  const allocationKey = (productId: number, variantId: number | null) =>
+    `${productId}:${variantId ?? "base"}`
+
+  const allocationsByWarehouse = new Map<number, Map<string, number>>()
+  const allocatedOutsideDefault = new Map<string, number>()
+
+  for (const allocation of allocationRows) {
+    const key = allocationKey(allocation.productId, allocation.variantId)
+    const stock = Number(allocation.stock ?? 0)
+
+    const perWarehouse =
+      allocationsByWarehouse.get(allocation.warehouseId) ??
+      new Map<string, number>()
+    perWarehouse.set(key, (perWarehouse.get(key) ?? 0) + stock)
+    allocationsByWarehouse.set(allocation.warehouseId, perWarehouse)
+
+    if (allocation.warehouseId !== defaultWarehouseId) {
+      allocatedOutsideDefault.set(
+        key,
+        (allocatedOutsideDefault.get(key) ?? 0) + stock
+      )
+    }
+  }
+
+  const variantsByProduct = new Map<number, typeof variantRows>()
+  for (const variant of variantRows) {
+    if (variant.productId === null) continue
+
+    const list = variantsByProduct.get(variant.productId) ?? []
+    list.push(variant)
+    variantsByProduct.set(variant.productId, list)
+  }
+
+  const items: Array<{
+    key: string
+    productId: number
+    productName: string
+    productSku: string
+    variantId: number | null
+    color: string | null
+    size: string | null
+    stock: number
+  }> = []
+
+  for (const product of productRows) {
+    items.push({
+      key: allocationKey(product.id, null),
+      productId: product.id,
+      productName: product.name,
+      productSku: product.sku,
+      variantId: null,
+      color: null,
+      size: null,
+      stock: Number(product.stock ?? 0),
+    })
+
+    for (const variant of variantsByProduct.get(product.id) ?? []) {
+      items.push({
+        key: allocationKey(product.id, variant.id),
+        productId: product.id,
+        productName: product.name,
+        productSku: product.sku,
+        variantId: variant.id,
+        color: variant.color,
+        size: variant.size,
+        stock: Number(variant.stock ?? 0),
+      })
+    }
+  }
+
+  const rows: WarehouseQuantityRow[] = []
+
+  for (const warehouse of warehouseRows) {
+    const allocations = allocationsByWarehouse.get(warehouse.id)
+
+    if (warehouse.id === defaultWarehouseId) {
+      for (const item of items) {
+        rows.push({
+          warehouseId: warehouse.id,
+          warehouseName: warehouse.name,
+          productId: item.productId,
+          productName: item.productName,
+          productSku: item.productSku,
+          variantId: item.variantId,
+          color: item.color,
+          size: item.size,
+          stock: Math.max(
+            0,
+            item.stock - (allocatedOutsideDefault.get(item.key) ?? 0)
+          ),
+        })
+      }
+
+      continue
+    }
+
+    if (!allocations) continue
+
+    for (const item of items) {
+      const stock = allocations.get(item.key)
+      if (stock === undefined) continue
+
+      rows.push({
+        warehouseId: warehouse.id,
+        warehouseName: warehouse.name,
+        productId: item.productId,
+        productName: item.productName,
+        productSku: item.productSku,
+        variantId: item.variantId,
+        color: item.color,
+        size: item.size,
+        stock,
+      })
+    }
+  }
+
+  return rows
+}
+
+export async function getWarehousesRepository() {
+  const [rows, quantities] = await Promise.all([
+    db
+      .select({
+        id: warehouses.id,
+        name: warehouses.name,
+        code: warehouses.code,
+        city: warehouses.city,
+        address: warehouses.address,
+        phone: warehouses.phone,
+        isActive: warehouses.isActive,
+        isDefault: warehouses.isDefault,
+      })
+      .from(warehouses)
+      .orderBy(desc(warehouses.isDefault), asc(warehouses.name)),
+    getWarehouseQuantityRows(),
+  ])
+
+  return rows.map((row) => {
+    const items = quantities.filter((item) => item.warehouseId === row.id)
+
+    return {
+      ...row,
+      stockUnits: items.reduce((total, item) => total + item.stock, 0),
+      productCount: new Set(items.map((item) => item.productId)).size,
+    }
+  })
 }
 
 export async function getActiveWarehouseOptionsRepository() {
@@ -340,34 +526,11 @@ export async function getWarehouseStockRepository(
   warehouseId?: number,
   limit = 200
 ) {
-  const conditions: SQL[] = [isNull(products.deletedAt)]
+  const rows = await getWarehouseQuantityRows()
 
-  if (warehouseId) {
-    conditions.push(eq(warehouseStock.warehouseId, warehouseId))
-  }
-
-  return db
-    .select({
-      warehouseId: warehouseStock.warehouseId,
-      warehouseName: warehouses.name,
-      productId: warehouseStock.productId,
-      productName: products.name,
-      productSku: products.sku,
-      variantId: warehouseStock.variantId,
-      color: productVariants.color,
-      size: productVariants.size,
-      stock: warehouseStock.stock,
-    })
-    .from(warehouseStock)
-    .innerJoin(warehouses, eq(warehouses.id, warehouseStock.warehouseId))
-    .innerJoin(products, eq(products.id, warehouseStock.productId))
-    .leftJoin(
-      productVariants,
-      eq(productVariants.id, warehouseStock.variantId)
-    )
-    .where(and(...conditions))
-    .orderBy(asc(warehouses.name), asc(products.name), asc(warehouseStock.id))
-    .limit(limit)
+  return rows
+    .filter((row) => (warehouseId ? row.warehouseId === warehouseId : true))
+    .slice(0, limit)
 }
 
 /* ==========================================================================
