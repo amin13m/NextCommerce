@@ -957,6 +957,60 @@ export async function getProductVariantsRepository(
 
 /* ================= POPULAR BRANDS ================= */
 
+/**
+ * Navbar quick search: name / SKU / slug only, one row per product, a single
+ * correlated media lookup for the thumbnail and a hard limit. No category,
+ * variant or rating joins are touched.
+ */
+export async function quickSearchProductsRepository(
+	term: string,
+	limit = 6
+) {
+	const contains = `%${term}%`
+	const prefix = `${term}%`
+
+	return db
+		.select({
+			id: products.id,
+			name: products.name,
+			slug: products.slug,
+			sku: products.sku,
+			brand: products.brand,
+			price: products.price,
+			discount: products.discount,
+			/*
+			 * Correlated subquery is written with an explicit qualified column: an
+			 * interpolated `${products.id}` renders as a bare `"id"` here, which
+			 * would bind to the joined media row instead of the product.
+			 */
+			imageUrl: sql<string | null>`(
+				SELECT m.url
+				FROM product_media pm
+				INNER JOIN media m ON m.id = pm.media_id
+				WHERE pm.product_id = products.id
+				ORDER BY pm.is_primary DESC, pm.sort_order ASC
+				LIMIT 1
+			)`,
+		})
+		.from(products)
+		.where(
+			and(
+				eq(products.status, "active"),
+				isNull(products.deletedAt),
+				or(
+					like(products.name, contains),
+					like(products.sku, contains),
+					like(products.slug, contains)
+				)
+			)
+		)
+		.orderBy(
+			sql`CASE WHEN ${products.name} LIKE ${prefix} THEN 0 ELSE 1 END`,
+			desc(products.id)
+		)
+		.limit(limit)
+}
+
 export async function getPopularBrandsRepository(
 	limit = 8
 ) {

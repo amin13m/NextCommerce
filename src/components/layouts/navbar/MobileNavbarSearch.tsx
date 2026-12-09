@@ -3,6 +3,10 @@
 import { Search, X } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
+import { quickSearchStorefront } from "@/app/feature/product/actions/quick-search"
+import QuickSearchPanel from "@/components/search/QuickSearchPanel"
+import QuickSearchPortal from "@/components/search/QuickSearchPortal"
+import { useQuickSearch } from "@/components/search/useQuickSearch"
 import { Button, Input } from "@/components/ui"
 
 interface MobileNavbarSearchProps {
@@ -13,8 +17,16 @@ export default function MobileNavbarSearch({
   children,
 }: MobileNavbarSearchProps) {
   const [open, setOpen] = useState(false)
-  const [query, setQuery] = useState("")
   const [actionsWidth, setActionsWidth] = useState(0)
+
+  const containerRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const search = useQuickSearch(
+    quickSearchStorefront,
+    "/products?search=",
+    containerRef,
+    panelRef
+  )
 
   const inputRef = useRef<HTMLInputElement>(null)
   const actionsMeasureRef = useRef<HTMLDivElement>(null)
@@ -64,7 +76,7 @@ export default function MobileNavbarSearch({
 
   function closeSearch() {
     inputRef.current?.blur()
-    setQuery("")
+    search.setQuery("")
     setOpen(false)
   }
 
@@ -117,21 +129,26 @@ export default function MobileNavbarSearch({
             }
           `}
         >
-          <div className="relative w-full min-w-0">
+          <div ref={containerRef} className="relative w-full min-w-0">
 
             <Input
               ref={inputRef}
               type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              value={search.query}
+              onChange={(event) => search.setQuery(event.target.value)}
+              onFocus={search.openPanel}
+              onKeyDown={search.handleKeyDown}
+              role="combobox"
+              aria-expanded={search.open}
+              aria-controls="mobile-quick-search"
               placeholder="جستجوی محصولات..."
               autoComplete="off"
               className="
                 h-10
                 w-full
                 rounded-xl
-                pr-10
-                pl-10
+                pl-3
+                pr-8
               "
             />
 
@@ -174,6 +191,24 @@ export default function MobileNavbarSearch({
             >
               <X className="h-3.5 w-3.5" />
             </button>
+
+            <QuickSearchPortal>
+              <div ref={panelRef} className="fixed inset-x-3 top-[4.5rem] z-[100]">
+                <QuickSearchPanel
+                  id="mobile-quick-search"
+                  open={search.open}
+                  query={search.query}
+                  status={search.status}
+                  items={search.items}
+                  activeIndex={search.activeIndex}
+                  allHref={search.allHref}
+                  allLabel="مشاهده همه نتایج"
+                  className=""
+                  onHover={search.setActiveIndex}
+                  onSelect={() => search.closePanel()}
+                />
+              </div>
+            </QuickSearchPortal>
 
           </div>
         </div>

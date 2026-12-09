@@ -14,9 +14,13 @@ import {
   Check,
   CheckCheck,
   RefreshCw,
+  X,
 } from "lucide-react"
 
 import { useAccess } from "@/app/feature/auth/components/PermissionProvider"
+import { quickSearchAdmin } from "@/app/feature/search/actions/quick-search"
+import QuickSearchPanel from "@/components/search/QuickSearchPanel"
+import { useQuickSearch } from "@/components/search/useQuickSearch"
 import {
   markAllNotificationsReadAction,
   markNotificationReadByIdAction,
@@ -60,6 +64,19 @@ export function AdminHeader({
   const router = useRouter()
   const access = useAccess()
   const [showNotifications, setShowNotifications] = useState(false)
+  const [showMobileSearch, setShowMobileSearch] = useState(false)
+  const searchRef = useRef<HTMLDivElement>(null)
+  const mobileSearchRef = useRef<HTMLDivElement>(null)
+  const search = useQuickSearch(
+    quickSearchAdmin,
+    "/admin/search?q=",
+    searchRef
+  )
+  const mobileSearch = useQuickSearch(
+    quickSearchAdmin,
+    "/admin/search?q=",
+    mobileSearchRef
+  )
   const [isPending, startTransition] = useTransition()
   const [readIds, setReadIds] = useState<number[]>([])
   const [markAllStartedFor, setMarkAllStartedFor] = useState<
@@ -178,27 +195,76 @@ export function AdminHeader({
           <Menu size={20} />
         </button>
 
-        <form
-          action="/admin/search"
-          method="get"
-          role="search"
-          className="hidden h-10 w-[300px] items-center gap-3 rounded-xl border border-border bg-muted/60 px-3 transition focus-within:border-primary/40 focus-within:bg-card focus-within:ring-2 focus-within:ring-primary/15 sm:flex"
-        >
-          <Search size={18} className="shrink-0 text-muted-foreground" />
+        <div ref={searchRef} className="relative hidden sm:block">
+          <form
+            action="/admin/search"
+            method="get"
+            role="search"
+            className="flex h-10 w-[300px] items-center gap-3 rounded-xl border border-border bg-muted/60 px-3 transition focus-within:border-primary/40 focus-within:bg-card focus-within:ring-2 focus-within:ring-primary/15"
+          >
+            <Search size={18} className="shrink-0 text-muted-foreground" />
 
-          <input
-            name="q"
-            aria-label="جستجو در پنل مدیریت"
-            placeholder="جستجو در پنل مدیریت..."
-            className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+            <input
+              name="q"
+              aria-label="جستجو در پنل مدیریت"
+              placeholder="جستجو در پنل مدیریت..."
+              value={search.query}
+              onChange={(event) => search.setQuery(event.target.value)}
+              onFocus={search.openPanel}
+              onKeyDown={search.handleKeyDown}
+              role="combobox"
+              aria-expanded={search.open}
+              aria-controls="admin-quick-search"
+              autoComplete="off"
+              className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+            />
+
+            {search.query.length > 0 ? (
+              <button
+                type="button"
+                aria-label="پاک کردن جستجو"
+                onClick={() => search.setQuery("")}
+                className="shrink-0 rounded-md p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <X size={14} />
+              </button>
+            ) : (
+              <kbd className="shrink-0 rounded-md border border-border bg-card px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                ⌘ K
+              </kbd>
+            )}
+          </form>
+
+          <QuickSearchPanel
+            id="admin-quick-search"
+            open={search.open}
+            query={search.query}
+            status={search.status}
+            items={search.items}
+            activeIndex={search.activeIndex}
+            allHref={search.allHref}
+            allLabel="مشاهده همه نتایج در پنل"
+            className="absolute right-0 top-[calc(100%+0.5rem)] z-50 w-[26rem] max-w-[calc(100vw-2rem)]"
+            onHover={search.setActiveIndex}
+            onSelect={() => search.closePanel()}
           />
+        </div>
 
-          <kbd className="shrink-0 rounded-md border border-border bg-card px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-            ⌘ K
-          </kbd>
-        </form>
+        <button
+          type="button"
+          onClick={() => {
+            setShowMobileSearch((current) => !current)
+            mobileSearch.setQuery("")
+            mobileSearch.closePanel()
+          }}
+          aria-label="جستجو در پنل مدیریت"
+          aria-expanded={showMobileSearch}
+          className={`${iconButton} sm:hidden`}
+        >
+          <Search size={20} />
+        </button>
 
-        <span className="text-sm font-bold text-foreground sm:hidden">
+        <span className="truncate text-sm font-bold text-foreground sm:hidden">
           داشبورد مدیریت
         </span>
       </div>
@@ -387,6 +453,51 @@ export function AdminHeader({
           />
         </Link>
       </div>
+
+      {showMobileSearch && (
+        <div className="absolute inset-x-0 top-full z-[60] border-b border-border bg-card p-3 shadow-lg sm:hidden">
+          <div ref={mobileSearchRef}>
+            <form action="/admin/search" method="get" role="search" className="relative">
+              <Search
+                size={17}
+                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+              />
+
+              <input
+                name="q"
+                aria-label="جستجو در پنل مدیریت"
+                placeholder="جستجو در پنل مدیریت..."
+                value={mobileSearch.query}
+                onChange={(event) => mobileSearch.setQuery(event.target.value)}
+                onFocus={mobileSearch.openPanel}
+                onKeyDown={mobileSearch.handleKeyDown}
+                role="combobox"
+                aria-expanded={mobileSearch.open}
+                aria-controls="admin-mobile-quick-search"
+                autoComplete="off"
+                className="h-10 w-full rounded-xl border border-border bg-muted/60 pl-3 pr-9 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-primary/40 focus:bg-card focus:ring-2 focus:ring-primary/15"
+              />
+            </form>
+
+            <QuickSearchPanel
+              id="admin-mobile-quick-search"
+              open={mobileSearch.open}
+              query={mobileSearch.query}
+              status={mobileSearch.status}
+              items={mobileSearch.items}
+              activeIndex={mobileSearch.activeIndex}
+              allHref={mobileSearch.allHref}
+              allLabel="مشاهده همه نتایج در پنل"
+              className="mt-2"
+              onHover={mobileSearch.setActiveIndex}
+              onSelect={() => {
+                setShowMobileSearch(false)
+                mobileSearch.closePanel()
+              }}
+            />
+          </div>
+        </div>
+      )}
     </header>
   )
 }

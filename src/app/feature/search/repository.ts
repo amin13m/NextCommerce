@@ -2,6 +2,9 @@ import { sql } from "drizzle-orm"
 
 import { db } from "@/db"
 
+/** Rows per section for the full search page; quick search passes a smaller cap. */
+const DEFAULT_HIT_LIMIT = 8
+
 export interface SearchHit {
   id: number
   title: string
@@ -9,7 +12,10 @@ export interface SearchHit {
   href: string
 }
 
-export async function searchOrders(term: string): Promise<SearchHit[]> {
+export async function searchOrders(
+  term: string,
+  limit = DEFAULT_HIT_LIMIT
+): Promise<SearchHit[]> {
   const like = `%${term}%`
   const rows = await db.all<{
     id: number
@@ -24,7 +30,7 @@ export async function searchOrders(term: string): Promise<SearchHit[]> {
        OR u.name LIKE ${like}
        OR u.email LIKE ${like}
     ORDER BY o.id DESC
-    LIMIT 8
+    LIMIT ${limit}
   `)
 
   return rows.map((row) => ({
@@ -35,7 +41,10 @@ export async function searchOrders(term: string): Promise<SearchHit[]> {
   }))
 }
 
-export async function searchProducts(term: string): Promise<SearchHit[]> {
+export async function searchProducts(
+  term: string,
+  limit = DEFAULT_HIT_LIMIT
+): Promise<SearchHit[]> {
   const like = `%${term}%`
   const rows = await db.all<{
     id: number
@@ -48,7 +57,7 @@ export async function searchProducts(term: string): Promise<SearchHit[]> {
     WHERE deleted_at IS NULL
       AND (name LIKE ${like} OR sku LIKE ${like} OR slug LIKE ${like})
     ORDER BY id DESC
-    LIMIT 8
+    LIMIT ${limit}
   `)
 
   return rows.map((row) => ({
@@ -59,7 +68,10 @@ export async function searchProducts(term: string): Promise<SearchHit[]> {
   }))
 }
 
-export async function searchCustomers(term: string): Promise<SearchHit[]> {
+export async function searchCustomers(
+  term: string,
+  limit = DEFAULT_HIT_LIMIT
+): Promise<SearchHit[]> {
   const like = `%${term}%`
   const rows = await db.all<{
     id: number
@@ -71,7 +83,7 @@ export async function searchCustomers(term: string): Promise<SearchHit[]> {
     WHERE role = 'user'
       AND (name LIKE ${like} OR email LIKE ${like} OR phone LIKE ${like})
     ORDER BY id DESC
-    LIMIT 8
+    LIMIT ${limit}
   `)
 
   return rows.map((row) => ({
@@ -82,7 +94,10 @@ export async function searchCustomers(term: string): Promise<SearchHit[]> {
   }))
 }
 
-export async function searchCoupons(term: string): Promise<SearchHit[]> {
+export async function searchCoupons(
+  term: string,
+  limit = DEFAULT_HIT_LIMIT
+): Promise<SearchHit[]> {
   const like = `%${term}%`
   const rows = await db.all<{
     id: number
@@ -94,7 +109,7 @@ export async function searchCoupons(term: string): Promise<SearchHit[]> {
     FROM coupons
     WHERE code LIKE ${like} OR description LIKE ${like}
     ORDER BY id DESC
-    LIMIT 8
+    LIMIT ${limit}
   `)
 
   return rows.map((row) => ({
@@ -105,7 +120,10 @@ export async function searchCoupons(term: string): Promise<SearchHit[]> {
   }))
 }
 
-export async function searchMessages(term: string): Promise<SearchHit[]> {
+export async function searchMessages(
+  term: string,
+  limit = DEFAULT_HIT_LIMIT
+): Promise<SearchHit[]> {
   const like = `%${term}%`
   const rows = await db.all<{
     id: number
@@ -117,7 +135,7 @@ export async function searchMessages(term: string): Promise<SearchHit[]> {
     FROM contact_messages
     WHERE name LIKE ${like} OR email LIKE ${like} OR subject LIKE ${like} OR message LIKE ${like}
     ORDER BY id DESC
-    LIMIT 8
+    LIMIT ${limit}
   `)
 
   return rows.map((row) => ({
@@ -128,7 +146,10 @@ export async function searchMessages(term: string): Promise<SearchHit[]> {
   }))
 }
 
-export async function searchReviews(term: string): Promise<SearchHit[]> {
+export async function searchReviews(
+  term: string,
+  limit = DEFAULT_HIT_LIMIT
+): Promise<SearchHit[]> {
   const like = `%${term}%`
   const rows = await db.all<{
     id: number
@@ -143,7 +164,7 @@ export async function searchReviews(term: string): Promise<SearchHit[]> {
     JOIN users u ON u.id = r.user_id
     WHERE r.comment LIKE ${like} OR p.name LIKE ${like} OR u.name LIKE ${like}
     ORDER BY r.id DESC
-    LIMIT 8
+    LIMIT ${limit}
   `)
 
   return rows.map((row) => ({
@@ -154,13 +175,16 @@ export async function searchReviews(term: string): Promise<SearchHit[]> {
   }))
 }
 
-export async function searchBrands(term: string): Promise<SearchHit[]> {
+export async function searchBrands(
+  term: string,
+  limit = DEFAULT_HIT_LIMIT
+): Promise<SearchHit[]> {
   const like = `%${term}%`
   const rows = await db.all<{ id: number; name: string }>(sql`
     SELECT id, name FROM brands
     WHERE deleted_at IS NULL AND (name LIKE ${like} OR slug LIKE ${like})
     ORDER BY id DESC
-    LIMIT 8
+    LIMIT ${limit}
   `)
 
   return rows.map((row) => ({
@@ -171,13 +195,16 @@ export async function searchBrands(term: string): Promise<SearchHit[]> {
   }))
 }
 
-export async function searchTags(term: string): Promise<SearchHit[]> {
+export async function searchTags(
+  term: string,
+  limit = DEFAULT_HIT_LIMIT
+): Promise<SearchHit[]> {
   const like = `%${term}%`
   const rows = await db.all<{ id: number; name: string; slug: string }>(sql`
     SELECT id, name, slug FROM tags
     WHERE name LIKE ${like} OR slug LIKE ${like}
     ORDER BY id DESC
-    LIMIT 8
+    LIMIT ${limit}
   `)
 
   return rows.map((row) => ({
