@@ -33,6 +33,13 @@ public/uploads/
 uploads/
 
 
+# Local scratch, backups and generated artifacts
+.tmp/
+backups/
+.playwright-mcp/
+scripts/output/
+
+
 # Logs
 *.log
 npm-debug.log*
