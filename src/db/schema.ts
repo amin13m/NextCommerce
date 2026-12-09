@@ -470,7 +470,65 @@ export const productTags = sqliteTable(
   })
 )
 
-/* ================= REVIEWS ================= */
+/* ================= PRODUCT RECOMMENDATIONS ================= */
+export const productRecommendations = sqliteTable(
+  "product_recommendations",
+  {
+    sourceProductId: integer("source_product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+
+    recommendedProductId: integer("recommended_product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+
+    similarityScore: integer("similarity_score").notNull(),
+
+    position: integer("position").notNull().default(0),
+
+    generatedAt: integer("generated_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => ({
+    pk: uniqueIndex("product_recommendations_unique").on(
+      t.sourceProductId,
+      t.recommendedProductId
+    ),
+    sourceIdx: index("product_recommendations_source_idx").on(
+      t.sourceProductId,
+      t.position
+    ),
+    recommendedIdx: index("product_recommendations_recommended_idx").on(
+      t.recommendedProductId
+    ),
+    generatedIdx: index("product_recommendations_generated_idx").on(
+      t.generatedAt
+    ),
+  })
+)
+
+/* ================= PRODUCT RECOMMENDATION DIRTY ================= */
+export const productRecommendationDirty = sqliteTable(
+  "product_recommendation_dirty",
+  {
+    productId: integer("product_id")
+      .primaryKey()
+      .references(() => products.id, { onDelete: "cascade" }),
+
+    reason: text("reason"),
+
+    requestedAt: integer("requested_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (t) => ({
+    requestedIdx: index("product_recommendation_dirty_requested_idx").on(
+      t.requestedAt
+    ),
+  })
+)
+
 export const reviews = sqliteTable(
   "reviews",
   {

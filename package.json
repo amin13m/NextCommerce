@@ -20,7 +20,9 @@
     "test:reconciliation": "tsx scripts/reconciliation-integration-test.ts",
     "test:orders-sorting": "tsx scripts/orders-sorting-test.ts",
     "test:ui-permissions": "tsx scripts/ui-permission-test.ts",
-    "reconcile:fulfillment": "tsx scripts/reconcile-fulfillment-tasks.ts"
+    "reconcile:fulfillment": "tsx scripts/reconcile-fulfillment-tasks.ts",
+    "recommendations:process": "tsx scripts/process-recommendations.ts",
+    "test:recommendations": "tsx scripts/recommendations-integration-test.ts"
   },
   "dependencies": {
     "@faker-js/faker": "^10.4.0",

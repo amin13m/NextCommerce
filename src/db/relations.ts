@@ -12,6 +12,7 @@ import {
   productVariants,
   productCategories,
   productTags,
+  productRecommendations,
   reviews,
   wishlist,
   carts,
@@ -261,6 +262,9 @@ export const productsRelations=relations(products,({one,many})=>({
   orderItems:many(orderItems),
   productCategories:many(productCategories),
   productTags:many(productTags),
+  recommendationRows:many(productRecommendations, {
+    relationName: "source_recommendations",
+  }),
   inventoryLogs:many(inventoryLogs),
   productMedia:many(productMedia)
 }));
@@ -365,6 +369,23 @@ export const productMediaRelations=relations(productMedia,({one})=>({
     references:[media.id]
   })
 }));
+
+/* ================= PRODUCT RECOMMENDATIONS ================= */
+export const productRecommendationsRelations = relations(
+  productRecommendations,
+  ({ one }) => ({
+    sourceProduct: one(products, {
+      fields: [productRecommendations.sourceProductId],
+      references: [products.id],
+      relationName: "source_recommendations",
+    }),
+    recommendedProduct: one(products, {
+      fields: [productRecommendations.recommendedProductId],
+      references: [products.id],
+      relationName: "recommended_product",
+    }),
+  })
+)
 
 /* ================= PRODUCT VARIANTS ================= */
 export const productVariantsRelations = relations(
