@@ -7,6 +7,7 @@ import {
 	getCategoryByIdRepository,
 	getCategoryBySlugRepository,
 	getCategoryProductCountRepository,
+	getTopCategoriesRepository,
 	updateCategoryRepository,
 	restoreCategoryRepository,
 	getPopularCategoriesRepository,
@@ -121,6 +122,28 @@ export async function getCategoriesService() {
 			)
 		})
 	)
+}
+
+
+
+/* ==========================================================================
+   GET HOMEPAGE CATEGORIES (TOP 20 BY PRODUCT COUNT)
+   ========================================================================== */
+
+export async function getHomepageCategoriesService(
+	limit = 20
+): Promise<CategoryCardData[]> {
+
+	const rows =
+		await getTopCategoriesRepository(limit)
+
+	return rows.map((row) => ({
+		id: row.id,
+		name: row.name,
+		slug: row.slug,
+		image: row.image,
+		productCount: Number(row.productCount),
+	}))
 }
 
 

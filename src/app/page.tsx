@@ -9,14 +9,14 @@ import PromoBanner from "../components/home/PromoBanner"
 import CategoryScrollNav from "../components/home/CategoryScrollNav"
 
 import { getFeaturedProducts } from "./feature/product/service"
-import { getCategoriesService } from "./feature/category/service"
+import { getHomepageCategoriesService } from "./feature/category/service"
 import { getActiveBanners } from "./feature/banner/service"
 import { cn } from "@/lib/utils"
 
 export default async function Home() {
   const [products, categories, heroBanner, promoBanner] = await Promise.all([
     getFeaturedProducts(),
-    getCategoriesService(),
+    getHomepageCategoriesService(),
     getActiveBanners("hero"),
     getActiveBanners("promotional"),
   ])

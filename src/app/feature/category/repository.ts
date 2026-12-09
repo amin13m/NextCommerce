@@ -513,6 +513,71 @@ export async function categorySlugExistsRepository(
 
 
 
+/* ==========================================================================
+   HOMEPAGE SIDEBAR — TOP CATEGORIES
+   ========================================================================== */
+
+/**
+ * Returns the categories that hold the most eligible products for the homepage
+ * sidebar. One aggregate query is used instead of loading every category and
+ * counting per row (the previous N+1 path). Only active, non-deleted categories
+ * with at least one active, non-deleted product are considered. Ties are broken
+ * deterministically by sort order, name and id so desktop and mobile always
+ * receive the same list.
+ */
+export async function getTopCategoriesRepository(
+	limit = 20
+) {
+	const productCount = sql<number>`
+		count(distinct ${products.id})
+	`
+
+	return db
+		.select({
+			id: categories.id,
+			name: categories.name,
+			slug: categories.slug,
+			image: categories.image,
+			productCount,
+		})
+		.from(categories)
+		.innerJoin(
+			productCategories,
+			eq(productCategories.categoryId, categories.id)
+		)
+		.innerJoin(
+			products,
+			and(
+				eq(products.id, productCategories.productId),
+				eq(products.status, "active"),
+				isNull(products.deletedAt)
+			)
+		)
+		.where(
+			and(
+				eq(categories.isActive, true),
+				isNull(categories.deletedAt)
+			)
+		)
+		.groupBy(
+			categories.id,
+			categories.name,
+			categories.slug,
+			categories.image,
+			categories.sortOrder
+		)
+		.having(sql`count(distinct ${products.id}) > 0`)
+		.orderBy(
+			desc(productCount),
+			asc(categories.sortOrder),
+			asc(categories.name),
+			asc(categories.id)
+		)
+		.limit(limit)
+}
+
+
+
 export async function getPopularCategoriesRepository(
 	limit = 100
 ) {
