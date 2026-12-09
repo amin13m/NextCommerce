@@ -1,5 +1,5 @@
 import { fakerFA as faker } from "@faker-js/faker"
-import { db } from "./index"
+import { db } from "@/db"
 import { eq } from "drizzle-orm"
 import argon2 from "argon2"
 
@@ -27,7 +27,7 @@ import {
   adminLogs,
   staffProfiles,
   userRoles,
-} from "./schema"
+} from "@/db/schema"
 import { hashPassword } from "@/app/feature/auth/password"
 import { NewMedia } from "@/app/feature/media/types"
 import { seedRbac } from "./rbac-seed"

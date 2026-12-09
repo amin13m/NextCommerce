@@ -2,7 +2,7 @@ import { inArray } from "drizzle-orm"
 
 import { DEFAULT_ROLES, PERMISSIONS } from "@/app/feature/rbac/defaults"
 
-import { db } from "./index"
+import { db } from "@/db"
 import {
   permissions,
   rolePermissions,
@@ -10,7 +10,7 @@ import {
   staffProfiles,
   userRoles,
   users,
-} from "./schema"
+} from "@/db/schema"
 
 /**
  * Idempotently installs the canonical permission catalogue and default roles,
