@@ -79,10 +79,36 @@ export default function CouponForm({
               id="percent"
               name="percent"
               type="number"
-              min={1}
+              min={0}
               max={100}
-              required
               defaultValue={coupon?.percent ?? 10}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label htmlFor="fixedAmount" className="text-sm font-semibold">
+              مبلغ ثابت تخفیف (تومان)
+            </label>
+            <Input
+              id="fixedAmount"
+              name="fixedAmount"
+              type="number"
+              min={0}
+              defaultValue={coupon?.fixedAmount ?? 0}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label htmlFor="maxDiscountAmount" className="text-sm font-semibold">
+              سقف تخفیف برای درصدی (تومان)
+            </label>
+            <Input
+              id="maxDiscountAmount"
+              name="maxDiscountAmount"
+              type="number"
+              min={1}
+              defaultValue={coupon?.maxDiscountAmount ?? ""}
+              placeholder="بدون سقف"
             />
           </div>
 

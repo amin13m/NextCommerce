@@ -12,6 +12,8 @@ export interface AdminCouponListItem {
   code: string
   description: string | null
   percent: number
+  fixedAmount: number
+  maxDiscountAmount: number | null
   minOrderAmount: number
   maxUsage: number | null
   perUserLimit: number
@@ -52,7 +54,9 @@ export interface CouponInput {
   id?: number
   code: string
   description?: string | null
-  percent: number
+  percent?: number
+  fixedAmount?: number
+  maxDiscountAmount?: number | null
   minOrderAmount?: number
   maxUsage?: number | null
   perUserLimit?: number

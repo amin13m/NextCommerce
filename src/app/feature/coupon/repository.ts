@@ -82,6 +82,8 @@ export async function getCouponsRepository(query: CouponListQuery) {
         code: coupons.code,
         description: coupons.description,
         percent: coupons.percent,
+        fixedAmount: coupons.fixedAmount,
+        maxDiscountAmount: coupons.maxDiscountAmount,
         minOrderAmount: coupons.minOrderAmount,
         maxUsage: coupons.maxUsage,
         perUserLimit: coupons.perUserLimit,
@@ -213,6 +215,8 @@ export async function getCouponDetailRepository(
       code: coupon.code,
       description: coupon.description,
       percent: coupon.percent,
+      fixedAmount: coupon.fixedAmount,
+      maxDiscountAmount: coupon.maxDiscountAmount,
       minOrderAmount: coupon.minOrderAmount,
       maxUsage: coupon.maxUsage,
       perUserLimit: coupon.perUserLimit,
@@ -243,6 +247,8 @@ export async function createCouponRepository(input: {
   code: string
   description: string | null
   percent: number
+  fixedAmount: number
+  maxDiscountAmount: number | null
   minOrderAmount: number
   maxUsage: number | null
   perUserLimit: number
@@ -257,6 +263,8 @@ export async function createCouponRepository(input: {
       code: input.code,
       description: input.description,
       percent: input.percent,
+      fixedAmount: input.fixedAmount,
+      maxDiscountAmount: input.maxDiscountAmount,
       minOrderAmount: input.minOrderAmount,
       maxUsage: input.maxUsage,
       perUserLimit: input.perUserLimit,
@@ -275,6 +283,8 @@ export async function updateCouponRepository(
     code: string
     description: string | null
     percent: number
+    fixedAmount: number
+    maxDiscountAmount: number | null
     minOrderAmount: number
     maxUsage: number | null
     perUserLimit: number
@@ -289,6 +299,8 @@ export async function updateCouponRepository(
       code: input.code,
       description: input.description,
       percent: input.percent,
+      fixedAmount: input.fixedAmount,
+      maxDiscountAmount: input.maxDiscountAmount,
       minOrderAmount: input.minOrderAmount,
       maxUsage: input.maxUsage,
       perUserLimit: input.perUserLimit,
@@ -317,6 +329,24 @@ export async function setCouponActiveRepository(
 /* ==========================================================================
    CHECKOUT VALIDATION / REDEMPTION
    ========================================================================== */
+
+function computeDiscountAmount(
+  coupon: { percent: number; fixedAmount: number; maxDiscountAmount: number | null },
+  subtotal: number
+): number {
+  let amount = 0
+
+  if (coupon.fixedAmount > 0) {
+    amount = coupon.fixedAmount
+  } else {
+    amount = Math.floor((subtotal * coupon.percent) / 100)
+    if (coupon.maxDiscountAmount !== null) {
+      amount = Math.min(amount, coupon.maxDiscountAmount)
+    }
+  }
+
+  return Math.max(0, Math.min(amount, subtotal))
+}
 
 /**
  * Validates a coupon against the current cart subtotal and the customer's
@@ -381,7 +411,7 @@ export async function validateCouponRepository(
     }
   }
 
-  const discountAmount = Math.floor((subtotal * coupon.percent) / 100)
+  const discountAmount = computeDiscountAmount(coupon, subtotal)
 
   return {
     ok: true,
@@ -458,7 +488,7 @@ export function checkCouponTx(
 
   return {
     ok: true,
-    discountAmount: Math.floor((input.subtotal * coupon.percent) / 100),
+    discountAmount: computeDiscountAmount(coupon, input.subtotal),
   }
 }
 

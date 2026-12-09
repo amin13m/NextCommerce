@@ -8,6 +8,7 @@ import { EmptyState, PageHeader } from "@/components/admin/ui"
 import { hasPermission, requirePermission } from "@/app/feature/auth/auth"
 import { assertModuleEnabled } from "@/app/feature/module/guard"
 import { getAdminCouponDetail } from "@/app/feature/coupon/service"
+import CopyCouponCode from "@/app/feature/coupon/components/CopyCouponCode"
 import {
   formatJalaliDateTime,
   formatNumber,
@@ -73,6 +74,17 @@ export default async function CouponDetailPage({ params }: PageProps) {
           </div>
         }
       />
+
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card p-4 shadow-sm">
+        <span className="text-xs font-semibold text-muted-foreground">کد تخفیف:</span>
+        <code
+          className="select-all rounded-lg bg-muted px-3 py-1.5 font-mono text-sm font-bold text-foreground"
+          dir="ltr"
+        >
+          {coupon.code}
+        </code>
+        <CopyCouponCode code={coupon.code} />
+      </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="درصد تخفیف" value={`${formatNumber(coupon.percent)}٪`} />

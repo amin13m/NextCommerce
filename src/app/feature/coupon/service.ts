@@ -34,6 +34,9 @@ export async function getAdminCoupons(
       code: row.code,
       description: row.description,
       percent: Number(row.percent),
+      fixedAmount: Number(row.fixedAmount ?? 0),
+      maxDiscountAmount:
+        row.maxDiscountAmount === null ? null : Number(row.maxDiscountAmount),
       minOrderAmount: Number(row.minOrderAmount),
       maxUsage: row.maxUsage === null ? null : Number(row.maxUsage),
       perUserLimit: Number(row.perUserLimit),
@@ -97,6 +100,8 @@ function normalizeInput(input: unknown) {
       code: data.code.toUpperCase(),
       description: data.description ?? null,
       percent: data.percent,
+      fixedAmount: data.fixedAmount,
+      maxDiscountAmount: data.maxDiscountAmount,
       minOrderAmount: data.minOrderAmount,
       maxUsage: data.maxUsage,
       perUserLimit: data.perUserLimit,

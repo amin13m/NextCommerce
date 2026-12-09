@@ -23,6 +23,10 @@ function couponInputFromForm(formData: FormData) {
     code: String(formData.get("code") ?? ""),
     description: String(formData.get("description") ?? "") || null,
     percent: Number(formData.get("percent") ?? 0),
+    fixedAmount: Number(formData.get("fixedAmount") ?? 0),
+    maxDiscountAmount: String(formData.get("maxDiscountAmount") ?? "").trim() === ""
+      ? null
+      : Number(formData.get("maxDiscountAmount")),
     minOrderAmount: Number(formData.get("minOrderAmount") ?? 0),
     maxUsage: maxUsageRaw === "" ? null : Number(maxUsageRaw),
     perUserLimit: Number(formData.get("perUserLimit") ?? 1),

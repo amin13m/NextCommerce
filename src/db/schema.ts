@@ -1059,7 +1059,9 @@ export const coupons = sqliteTable(
     code: text("code").notNull().unique(),
     description: text("description"),
 
-    percent: integer("percent").notNull(),
+    percent: integer("percent").notNull().default(0),
+    fixedAmount: integer("fixed_amount").notNull().default(0),
+    maxDiscountAmount: integer("max_discount_amount"),
 
     minOrderAmount: integer("min_order_amount").notNull().default(0),
     maxUsage: integer("max_usage"),

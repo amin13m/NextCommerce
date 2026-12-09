@@ -8,6 +8,7 @@ import { EmptyState, PageHeader, Pagination } from "@/components/admin/ui"
 import { hasPermission, requirePermission } from "@/app/feature/auth/auth"
 import { assertModuleEnabled } from "@/app/feature/module/guard"
 import CouponRowActions from "@/app/feature/coupon/components/CouponRowActions"
+import CopyCouponCode from "@/app/feature/coupon/components/CopyCouponCode"
 import { couponListQuerySchema } from "@/app/feature/coupon/schema"
 import { getAdminCoupons } from "@/app/feature/coupon/service"
 import {
@@ -147,13 +148,16 @@ export default async function AdminDiscountsPage({
                       className="border-t border-border text-xs transition-colors hover:bg-muted/50"
                     >
                       <td className="px-5 py-4">
-                        <Link
-                          href={`/admin/discounts/${item.id}`}
-                          className="font-bold text-primary hover:text-primary-hover"
-                          dir="ltr"
-                        >
-                          {item.code}
-                        </Link>
+                        <div className="flex items-center gap-2">
+                          <Link
+                            href={`/admin/discounts/${item.id}`}
+                            className="select-all rounded-md bg-muted/60 px-2 py-1 font-mono font-bold text-primary hover:text-primary-hover"
+                            dir="ltr"
+                          >
+                            {item.code}
+                          </Link>
+                          <CopyCouponCode code={item.code} />
+                        </div>
                         {item.description && (
                           <p className="mt-1 max-w-[220px] truncate text-[10px] text-muted-foreground">
                             {item.description}
